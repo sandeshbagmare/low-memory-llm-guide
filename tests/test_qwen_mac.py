@@ -85,6 +85,16 @@ class MacTests(TestCase):
                 self.run_action("tune")
         self.assertFalse((self.home / "qwen-3.6.json").exists())
 
+    def test_invalid_trial_prints_preview_and_excludes_candidate(self):
+        def fail_one_step(*args, **kwargs):
+            for item in fake_stream(*args, **kwargs):
+                if kwargs["prefill_step_size"] == 512:
+                    item.text = "invalid " * 50
+                yield item
+        result = q.tune(fail_one_step, None, FakeTokenizer(), 4096, 3)
+        self.assertEqual(len(result["samples"][0]["output_preview"]), 150)
+        self.assertNotIn(512, [r["step"] for r in result["ranking"]])
+
     def test_only_complete_valid_trials_can_win(self):
         row = dict(ttft_s=1, prompt_tps=900, decode_tps=55, peak_gb=5)
         rows = [dict(row, step=step, total_s=total, valid=True)

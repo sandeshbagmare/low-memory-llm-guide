@@ -153,6 +153,8 @@ def tune(stream, model, tokenizer, length, trials):
             step = steps[(i + offset) % len(steps)]
             text, row = measure(stream, model, tokenizer, ids, step, 128)
             row.update(valid=valid(text, row), trial=i+1)
+            if not row["valid"]:
+                row["output_preview"] = text[:150]
             samples.append(row)
             print(json.dumps(row), flush=True)
     pressure()
