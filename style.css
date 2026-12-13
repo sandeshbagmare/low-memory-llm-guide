@@ -6,3 +6,9 @@
 @media(max-width:359px){.mastin,.mast nav{gap:.65rem}.brand img{display:none}.controls,.filters{grid-template-columns:1fr}.mast nav{font-size:.85rem}}
 @media print{.rail,.mast,.filters,button,.skip,.copyrow{display:none}.layout{display:block;width:100%}body{background:white;color:black;font-size:11pt}pre{color:black;background:white}.scroll{overflow:visible}.weights{print-color-adjust:exact}td,th{min-width:0!important}h1,h2,h3{break-after:avoid}}
 [hidden]{display:none!important}input:invalid{border:2px solid var(--orange)}.entry[open] summary{padding-inline:.7rem}.rail nav a[aria-current]{background:#e9efe5}
+.mac blockquote{border-left:4px solid var(--green);padding:1rem 1.3rem;background:#e9efe5;margin:1.25rem 0}
+.mac blockquote p{margin:0}
+.mac td code{overflow-wrap:anywhere}
+.mac h3{line-height:1.3}
+.mac .scroll table{min-width:33rem}
+@media(max-width:620px){.mac td,.mac th,.mac td:last-child{min-width:0}.mac .scroll table{min-width:27rem}.mac td:first-child{min-width:6.25rem}.mac td code{word-break:break-word}}

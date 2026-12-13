@@ -5,6 +5,7 @@ A source-linked, responsive field guide to running and serving language models u
 ## Read the guide
 
 - [Open the field guide](https://sandeshbagmare.github.io/low-memory-llm-guide/)
+- [Run Qwen 35B on a 48 GB M5 MacBook Pro](MACBOOK-M5-48GB.md) · [Web version](https://sandeshbagmare.github.io/low-memory-llm-guide/macbook-m5-48gb.html)
 - [Browse all 29 project profiles](https://sandeshbagmare.github.io/low-memory-llm-guide/catalog.html)
 - [Read the AI-agent index](https://sandeshbagmare.github.io/low-memory-llm-guide/llms.txt)
 
@@ -25,6 +26,12 @@ Requires Python 3 to generate the static catalog. No package installation is nee
 
     python3 -m http.server 8000 --bind 127.0.0.1
 
+The Mac article has a separate Markdown source. To regenerate its HTML and check the launcher logic, run the following in a Python virtual environment.
+
+    python3 -m pip install Markdown==3.9
+    python3 scripts/build_mac.py
+    python3 -m unittest discover -s tests
+
 Visit http://127.0.0.1:8000/ in a browser. The article and catalog also work offline. [Download all profiles as JSON](https://sandeshbagmare.github.io/low-memory-llm-guide/catalog.json) for reuse. Each record includes a source-code walkthrough tied to a specific commit.
 
 ## Editorial method
@@ -34,4 +41,3 @@ Benchmarks are labeled as measurements, upstream claims, recommendations or calc
 ## Contributing
 
 Open an issue or pull request with primary sources for new profiles. Include model and quantization, device and accelerator, runtime version, prompt and output lengths, context, batch/concurrency, warmup and timing method. Separate prompt throughput, generated tokens per second and end-to-end latency. State tested minimum memory and distinguish allocated, resident and peak memory.
-

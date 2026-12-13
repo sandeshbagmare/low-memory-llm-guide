@@ -4,6 +4,7 @@
 
 ## Core pages
 - [Field guide](https://sandeshbagmare.github.io/low-memory-llm-guide/): inference pipeline, memory calculator, model fit, quantization, KV cache, speculative decoding, runtime comparisons, Android setup, fine-tuning and benchmark interpretation.
+- [48 GB MacBook Pro guide](https://sandeshbagmare.github.io/low-memory-llm-guide/macbook-m5-48gb.html) and [agent instructions in Markdown](https://sandeshbagmare.github.io/low-memory-llm-guide/MACBOOK-M5-48GB.md) cover Qwen 35B setup, M5 Pro and M5 Max timing evidence, local testing, model quality and multi-token prediction.
 - [Static project catalog](https://sandeshbagmare.github.io/low-memory-llm-guide/catalog.html): 29 source-linked profiles with setup snippets, hardware, memory, speed evidence, mechanisms and limitations. Catalog content is rendered in HTML and does not require JavaScript.
 - [Repository and contribution guide](https://github.com/sandeshbagmare/low-memory-llm-guide): editable sources and data files.
 
@@ -17,4 +18,3 @@ The 4 GB title describes a constrained device class, not a promise that every li
 - [Training and fine-tuning](https://github.com/sandeshbagmare/low-memory-llm-guide/blob/main/content/training.json)
 - [Offloading](https://github.com/sandeshbagmare/low-memory-llm-guide/blob/main/content/offload.json)
 - [Edge and desktop applications](https://github.com/sandeshbagmare/low-memory-llm-guide/blob/main/content/edge.json)
-

@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="en-US"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Run Qwen 35B on a 48 GB M5 MacBook Pro | MLX setup and benchmarks</title>
+<meta name="description" content="Compare Qwen and Gemma inference speed on the 48 GB M5 Pro and M5 Max. Install MLX, benchmark Qwen 35B, start a local API and test multi-token prediction."><meta name="theme-color" content="#103e32">
+<link rel="canonical" href="https://sandeshbagmare.github.io/low-memory-llm-guide/macbook-m5-48gb.html"><link rel="alternate" type="text/markdown" href="MACBOOK-M5-48GB.md">
+<meta property="og:title" content="Run Qwen 35B on a 48 GB M5 MacBook Pro"><meta property="og:description" content="Compare Qwen and Gemma inference speed on the 48 GB M5 Pro and M5 Max. Install MLX, benchmark Qwen 35B, start a local API and test multi-token prediction.">
+<meta property="og:type" content="article"><meta property="og:url" content="https://sandeshbagmare.github.io/low-memory-llm-guide/macbook-m5-48gb.html"><meta name="twitter:card" content="summary">
+<link rel="preload" href="assets/newsreader.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="icon" href="assets/favicon.svg"><link rel="stylesheet" href="style.css">
+<link rel="sitemap" type="application/xml" href="sitemap.xml">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "Run Qwen 35B on a 48 GB M5 MacBook Pro", "description": "Compare Qwen and Gemma inference speed on the 48 GB M5 Pro and M5 Max. Install MLX, benchmark Qwen 35B, start a local API and test multi-token prediction.", "datePublished": "2026-12-13", "dateModified": "2026-12-13", "author": {"@type": "Person", "name": "Sandesh Bagmare"}, "mainEntityOfPage": "https://sandeshbagmare.github.io/low-memory-llm-guide/macbook-m5-48gb.html"}</script><script defer src="guide.js"></script>
+</head><body class="mac"><a class="skip" href="#main">Skip to content</a>
+<header class="mast"><div class="mastin"><a class="brand" href="index.html"><img alt="" src="assets/favicon.svg">Field Notes</a><nav aria-label="Primary"><a href="index.html#fit">Calculator</a><a href="catalog.html">Catalog</a><a class="wide" href="https://github.com/sandeshbagmare/low-memory-llm-guide">GitHub</a></nav></div></header>
+<div class="layout"><aside class="rail"><div class="desktop"><b>MacBook Pro guide</b><nav aria-label="Article contents"><a href="#instructions-for-an-agent">Instructions for an agent</a><a href="#which-model-should-i-run">Which model should I run?</a><a href="#measured-speed-on-48-gb-macs">Measured speed on 48 GB Macs</a><a href="#run-in-omlx">Run in oMLX</a><a href="#why-qwen-35b-runs-quickly">Why Qwen 35B runs quickly</a><a href="#test-multi-token-prediction">Test multi-token prediction</a><a href="#fix-slow-or-failed-runs">Fix slow or failed runs</a><a href="https://github.com/sandeshbagmare/low-memory-llm-guide/blob/main/MACBOOK-M5-48GB.md">Markdown on GitHub</a></nav></div>
+<details class="mobile"><summary>MacBook Pro guide</summary><nav aria-label="Article contents"><a href="#instructions-for-an-agent">Instructions for an agent</a><a href="#which-model-should-i-run">Which model should I run?</a><a href="#measured-speed-on-48-gb-macs">Measured speed on 48 GB Macs</a><a href="#run-in-omlx">Run in oMLX</a><a href="#why-qwen-35b-runs-quickly">Why Qwen 35B runs quickly</a><a href="#test-multi-token-prediction">Test multi-token prediction</a><a href="#fix-slow-or-failed-runs">Fix slow or failed runs</a><a href="https://github.com/sandeshbagmare/low-memory-llm-guide/blob/main/MACBOOK-M5-48GB.md">Markdown on GitHub</a></nav></details></aside>
+<main id="main">
+<h1 id="run-qwen-35b-on-a-48-gb-m5-macbook-pro">Run Qwen 35B on a 48 GB M5 MacBook Pro</h1>
+<p class="lede"><strong>Start with Qwen3.6-35B-A3B in 4-bit MLX.</strong> It uses about 20.4 GB of weight files. At a 4,096-token prompt, 48 GB community runs generated about <a href="https://omlx.ai/benchmarks/performance/wlhefn49">100 tokens/s on M5 Pro with 16 GPU cores</a>, <a href="https://omlx.ai/benchmarks/performance/wncx59cx">107 on Pro with 20</a> and <a href="https://omlx.ai/benchmarks/performance/7qtihg3v">157 on Max with 40</a>. Those are oMLX results. The included MLX LM script measures what your Mac actually delivers.</p>
+<p class="stamp">Reviewed December 13, 2026 · <a href="https://sandeshbagmare.github.io/low-memory-llm-guide/macbook-m5-48gb.html">Read on the web</a> · <a href="https://github.com/sandeshbagmare/low-memory-llm-guide">Repository</a> · <a href="https://sandeshbagmare.github.io/low-memory-llm-guide/">Inference fundamentals</a></p>
+<p>Use <a href="#instructions-for-an-agent">the agent instructions</a> for a repeatable terminal setup, <a href="#run-in-omlx">oMLX</a> for a graphical interface, or <a href="#which-model-should-i-run">the comparison</a> to choose a model. If you mean <strong>Qwen3.5-35B-A3B</strong> specifically, use <code>--model 3.5</code> throughout. The newer Qwen4 needs its own setup.</p>
+<h2 id="instructions-for-an-agent">Instructions for an agent</h2>
+<p>Give an agent this file or its GitHub URL and the following assignment.</p>
+<blockquote>
+<p>On my 48 GB M5 MacBook Pro, install and benchmark one local Qwen 35B model using this guide. Default to Qwen3.6-35B-A3B-4bit. Respect any exact model I specify. Use the pinned script, check the machine, verify correctness, compare settings, and keep the quickest reliable preset for my workload. Test the local API and report actual results with the revision, commands, peak memory and swap change. Use only local inference. Leave the server running on loopback if I requested an active endpoint. Otherwise stop the instance you started. Do not upload prompts or benchmarks, change macOS memory limits, close my apps, or install additional large models without my approval. If you cannot access the Mac, report that and give me the commands. Never substitute published results for my measurements.</p>
+</blockquote>
+<h3 id="1-identify-the-machine">1. Identify the machine</h3>
+<p>Run this in a native macOS Terminal. The filtered output avoids collecting a serial number.</p>
+<pre><code class="language-bash">uname -m
+sw_vers -productVersion
+system_profiler SPHardwareDataType SPDisplaysDataType |
+  grep -E 'Chip:|Chipset Model:|Total Number of Cores:|Memory:'
+sysctl -n hw.memsize
+sysctl vm.swapusage
+df -h &quot;$HOME&quot;
+</code></pre>
+<p>Expect <code>arm64</code>. Read the GPU core count under Graphics/Displays. The hardware section also lists CPU cores. <a href="https://www.apple.com/macbook-pro/specs/">Apple’s specifications</a> list these 48 GB configurations.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable comparison table"><table>
+<thead>
+<tr>
+<th>Chip</th>
+<th style="text-align: right;">GPU cores</th>
+<th style="text-align: right;">Memory bandwidth</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>M5 Pro</td>
+<td style="text-align: right;">16 or 20</td>
+<td style="text-align: right;">307 GB/s</td>
+</tr>
+<tr>
+<td>M5 Max</td>
+<td style="text-align: right;">40</td>
+<td style="text-align: right;">614 GB/s</td>
+</tr>
+</tbody>
+</table></div>
+<p>The 32-core M5 Max is a 36 GB configuration. If memory or chip differs, use the benchmark procedure and treat the estimates below as reference points. The integrated GPU shares memory with macOS and apps. No separate GPU is required.</p>
+<h3 id="2-prepare-one-environment">2. Prepare one environment</h3>
+<p>Use native Python 3.11–3.13 and Git. If missing, install the <a href="https://www.python.org/downloads/macos/">macOS Python 3.12 package</a> and use <code>xcode-select --install</code> for Git. With Homebrew already installed, <code>brew install python@3.12</code> is another option. Keep at least 26 GB free on the model cache volume for a fresh download, plus space for your normal work. Plug in power, record the power mode, and unload any other local model you control.</p>
+<pre><code class="language-bash">git clone https://github.com/sandeshbagmare/low-memory-llm-guide.git
+cd low-memory-llm-guide
+git rev-parse HEAD
+bash scripts/qwen-mac.sh check
+</code></pre>
+<p>If already in this repository, start at <code>git rev-parse HEAD</code>. Review <a href="https://github.com/sandeshbagmare/low-memory-llm-guide/blob/main/scripts/qwen-mac.sh">the launcher</a> and <a href="https://github.com/sandeshbagmare/low-memory-llm-guide/blob/main/scripts/qwen_mac.py">Python code</a> before running them. The launcher creates a private virtual environment under <code>~/Library/Application Support/low-memory-llm-guide</code> and installs <a href="https://pypi.org/project/mlx-lm/0.32.2/">MLX LM 0.32.2</a>. The check prints the machine and software versions without downloading weights.</p>
+<h3 id="3-tune-once-and-ask-a-question">3. Tune once and ask a question</h3>
+<p>Run from the repository root. Choose <strong>one</strong> model. The first tune downloads about 20.4 GB from Hugging Face. Network access is needed for packages and weights. The text prompts run locally.</p>
+<pre><code class="language-bash">bash scripts/qwen-mac.sh tune --model 3.6 --tokens 4096 --trials 3
+bash scripts/qwen-mac.sh ask --model 3.6 --max-tokens 256 \
+  --prompt 'Write a Python function that deduplicates strings in order. Include two tests.'
+</code></pre>
+<p>For the original Qwen3.5, use this pair instead.</p>
+<pre><code class="language-bash">bash scripts/qwen-mac.sh tune --model 3.5 --tokens 4096 --trials 3
+bash scripts/qwen-mac.sh ask --model 3.5 --prompt 'Explain the cost of a Python set lookup.'
+</code></pre>
+<p>The two checkpoints are <a href="https://huggingface.co/mlx-community/Qwen3.6-35B-A3B-4bit/tree/38740b847e4cb78f352aba30aa41c76e08e6eb46">Qwen3.6 at 38740b8</a> and <a href="https://huggingface.co/mlx-community/Qwen3.5-35B-A3B-4bit/tree/1e20fd8d42056f870933bf98ca6211024744f7ec">Qwen3.5 at 1e20fd8</a>. The script pins their full revisions, reuses the Hugging Face cache and disables remote model code. Each model has a separate preset.</p>
+<ul>
+<li><strong>Correctness.</strong> The model must answer a simple arithmetic question with <code>42</code>. The timing prompt contains repeated Python code followed by a counting instruction. Each timed trial must reach 128 tokens and begin with the first ten integers in order. These are smoke tests. Use the work sample below for quality.</li>
+<li><strong>Timing.</strong> The script loads once, warms each prefill chunk size and rotates through 512, 1,024 and 2,048 tokens. Each timed request has a fresh cache, a fixed prompt length, one stream, greedy decoding and thinking disabled. The winner has the lowest median elapsed generation request time among settings that pass every timed trial. This excludes the download and model load.</li>
+<li><strong>Reading the result.</strong> <code>ttft_s</code> measures time to the first emitted token, <code>prompt_tps</code> is MLX's input rate and <code>decode_tps</code> counts intervals after the first token. <code>peak_gb</code> is the MLX allocation peak after resetting the counter for each request. Use Activity Monitor for overall pressure and swap. Do not interpret the peak as total Mac memory or a minimum RAM requirement.</li>
+<li><strong>Persistence.</strong> Open <code>~/Library/Application Support/low-memory-llm-guide/qwen-3.6.json</code> for every trial, median, range and selected step. A successful tune replaces that model's preset. Failed trials cannot overwrite it with an invalid winner. The script reuses a matching machine and runtime preset for <code>ask</code> and <code>serve</code>, with 1,024 as fallback. <code>--step 512</code> overrides it. The setting changes prefill chunking. It does not set the context window.</li>
+</ul>
+<p>For greater confidence run <code>tune --tokens 8192 --trials 6</code> with the same model flag if you routinely paste large code excerpts. Try <code>--tokens 1024</code> for short chats. This compares 512 with 1,024 because larger chunks perform the same work on this input. Archive each JSON file before retuning. If the top two timings overlap, compare six trials on real tasks and favor the lower-memory setting when speed is indistinguishable.</p>
+<h3 id="4-keep-the-model-loaded">4. Keep the model loaded</h3>
+<p>For repeated requests start a local server. Calling <code>ask</code> for every turn reloads the model each time.</p>
+<pre><code class="language-bash">bash scripts/qwen-mac.sh serve --model 3.6 --port 8080 --max-tokens 1024
+</code></pre>
+<p>In another Terminal, wait for the first request to finish. A local client can use base URL <code>http://127.0.0.1:8080/v1</code> and model <code>default_model</code>. Use the selected server's default alias to reuse the pinned local snapshot.</p>
+<pre><code class="language-bash">curl -fsS http://127.0.0.1:8080/v1/chat/completions \
+  -H 'Content-Type: application/json' \
+  -d '{&quot;model&quot;:&quot;default_model&quot;,&quot;messages&quot;:[{&quot;role&quot;:&quot;user&quot;,&quot;content&quot;:&quot;Compute 17 + 25. Reply with the number alone.&quot;}],&quot;temperature&quot;:0,&quot;max_tokens&quot;:64,&quot;stream&quot;:false,&quot;chat_template_kwargs&quot;:{&quot;enable_thinking&quot;:false}}'
+</code></pre>
+<p>Verify that <code>choices[0].message.content</code> contains <code>42</code> and inspect <code>usage</code>. A successful HTTP response alone is insufficient. If port 8080 is taken, pick another high port and update both commands. This <a href="https://github.com/ml-explore/mlx-lm/blob/v0.32.2/mlx_lm/server.py">development server</a> is for a trusted local user. Keep it on loopback, avoid public tunnels and stop it with Control-C before loading a different model. The script limits prompt and decode concurrency to one and retains up to two prompt caches. Clients can override the output budget, so set limits there too.</p>
+<h3 id="5-validate-the-work-then-report">5. Validate the work, then report</h3>
+<p>Test three representative requests with a fresh conversation for each. Use the same examples for all configurations. Record time to a <strong>correct</strong> result, including retries, generated reasoning and tool calls.</p>
+<ol>
+<li>Ask for a function that keeps the first occurrence of each item without changing order. Check <code>["b","a","b"] → ["b","a"]</code>, empty input and repeated empty strings. Inspect generated code before running it.</li>
+<li>Provide a short document containing two conflicting deadlines, one marked superseded. Ask for the active date and an exact supporting sentence. Check both against the source.</li>
+<li>Ask for a JSON object containing only <code>name</code> and <code>count</code>. Parse it, verify types and reject added prose. For an agent that calls tools, add a harmless mock tool and check its name and arguments before considering live use.</li>
+</ol>
+<p>If any answer fails, test with thinking enabled and a larger output allowance. Keep that result separate from the fast preset.</p>
+<pre><code class="language-bash">bash scripts/qwen-mac.sh ask --model 3.6 --think --max-tokens 4096 \
+  --prompt 'Find a counterexample to sorting a list before removing duplicates when first occurrence order matters.'
+</code></pre>
+<p>Return the following information to the owner, replacing every placeholder with evidence. Label missing measurements explicitly.</p>
+<pre><code class="language-text">Mac chip / GPU cores / RAM / macOS / power mode
+Repository commit / model ID and revision / runtime and MLX versions
+Cold download and load time / prompt length / output length / trial count
+Selected prefill step / median first-token seconds / prompt tokens per second
+Median decode tokens per second and range / median total seconds
+MLX peak GB / memory pressure / swap before and after
+Arithmetic and API checks / real tasks passed / retries / limitations
+Preset path / exact rerun command / endpoint and whether still running
+</code></pre>
+<h2 id="which-model-should-i-run">Which model should I run?</h2>
+<p>Use the links in the first column to check the exact MLX downloads. Sizes sum the <code>.safetensors</code> files in decimal GB. Allow additional space for tokenizer files, caches and temporary buffers.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable comparison table"><table>
+<thead>
+<tr>
+<th>Model and weights</th>
+<th>Best use</th>
+<th>Main tradeoff</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://huggingface.co/mlx-community/Qwen3.6-35B-A3B-4bit/tree/38740b847e4cb78f352aba30aa41c76e08e6eb46">Qwen3.6-35B-A3B, 20.40 GB</a></td>
+<td>Default for interactive coding, chat and tool use</td>
+<td>Room for an editor and browser depends on context and other apps</td>
+</tr>
+<tr>
+<td><a href="https://huggingface.co/mlx-community/Qwen3.5-35B-A3B-4bit/tree/1e20fd8d42056f870933bf98ca6211024744f7ec">Qwen3.5-35B-A3B, 20.39 GB</a></td>
+<td>Reproduce an existing 3.5 workflow</td>
+<td>Lower reported competitive coding score than 3.6</td>
+</tr>
+<tr>
+<td><a href="https://huggingface.co/mlx-community/Qwen3.8-27B-4bit/tree/main">Qwen3.8-27B, 16.05 GB</a></td>
+<td>Difficult algorithms and science questions</td>
+<td>Dense computation makes long answers slow</td>
+</tr>
+<tr>
+<td><a href="https://huggingface.co/mlx-community/Qwen4-35B-A3B-4bit/tree/main">Qwen4-35B-A3B, 32.15 GB</a></td>
+<td>Repository-scale software tasks when memory is available</td>
+<td>Least headroom here. Start with a short prompt and one model</td>
+</tr>
+<tr>
+<td><a href="https://huggingface.co/mlx-community/gemma-4-26b-a4b-it-4bit/tree/main">Gemma 4 26B A4B IT, 15.34 GB</a></td>
+<td>A second model family to test on everyday prompts</td>
+<td>Different template and tool behavior. Retest your integration</td>
+</tr>
+<tr>
+<td><a href="https://huggingface.co/mlx-community/Qwen3.5-9B-4bit/tree/main">Qwen3.5-9B, 5.95 GB</a></td>
+<td>Summaries and extraction while running memory-heavy apps</td>
+<td>Less capable on difficult coding tasks</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="how-capable-are-they">How capable are they?</h3>
+<p>These are developer-reported scores for the original models. GPQA Diamond tests difficult science questions. LiveCodeBench v6 tests competitive programming. Neither measures the chance of solving a particular bug. Scores depend on reasoning budgets, tools and evaluation settings. Quantization and short local output caps can change results.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable comparison table"><table>
+<thead>
+<tr>
+<th>Model card</th>
+<th style="text-align: right;">GPQA Diamond</th>
+<th style="text-align: right;">LiveCodeBench v6</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://huggingface.co/Qwen/Qwen3.8-27B#benchmark-results">Qwen3.8-27B</a></td>
+<td style="text-align: right;">89.2</td>
+<td style="text-align: right;">90.3</td>
+</tr>
+<tr>
+<td><a href="https://huggingface.co/Qwen/Qwen3.6-27B#benchmark-results">Qwen3.6-35B-A3B</a></td>
+<td style="text-align: right;">86.0</td>
+<td style="text-align: right;">80.4</td>
+</tr>
+<tr>
+<td><a href="https://huggingface.co/Qwen/Qwen3.6-35B-A3B#benchmark-results">Qwen3.5-35B-A3B</a></td>
+<td style="text-align: right;">84.2</td>
+<td style="text-align: right;">74.6</td>
+</tr>
+<tr>
+<td><a href="https://gemma.ai/models/gemma-4/model-card/">Gemma 4 26B A4B</a></td>
+<td style="text-align: right;">82.3</td>
+<td style="text-align: right;">77.1</td>
+</tr>
+<tr>
+<td><a href="https://huggingface.co/Qwen/Qwen3.5-9B#benchmark-results">Qwen3.5-9B</a></td>
+<td style="text-align: right;">81.7</td>
+<td style="text-align: right;">65.6</td>
+</tr>
+</tbody>
+</table></div>
+<p>For software agents, <a href="https://qianwen-res.oss-cn-beijing.aliyuncs.com/qwen4-35ba3b/score.png">Qwen4’s own comparison</a> reports <strong>61.8 for Qwen4-35B-A3B and 42.2 for Qwen3.8-27B on DeepSWE v1.1</strong>. The same chart gives Qwen3.8 the edge on GPQA, 89.2 to 86.9. I would try Qwen4 for extended repository tasks and Qwen3.8 for hard standalone questions. Qwen3.6 remains my first download for a fast all-purpose assistant because it leaves more memory free than Qwen4.</p>
+<h2 id="measured-speed-on-48-gb-macs">Measured speed on 48 GB Macs</h2>
+<p>Each linked number is <strong>generated tokens per second</strong> in a separate <a href="https://omlx.ai/benchmarks/performance">oMLX community submission</a> with a 4,096-token prompt and a 4-bit model. The headings count GPU cores. These examples show achievable performance. They are neither a representative average nor a promised minimum.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable comparison table"><table>
+<thead>
+<tr>
+<th>Model</th>
+<th style="text-align: right;">Pro 16</th>
+<th style="text-align: right;">Pro 20</th>
+<th style="text-align: right;">Max 40</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Qwen3.6 35B</td>
+<td style="text-align: right;"><a href="https://omlx.ai/benchmarks/performance/wlhefn49">100.3</a></td>
+<td style="text-align: right;"><a href="https://omlx.ai/benchmarks/performance/wncx59cx">106.7</a></td>
+<td style="text-align: right;"><a href="https://omlx.ai/benchmarks/performance/7qtihg3v">156.9</a></td>
+</tr>
+<tr>
+<td>Qwen3.5 35B</td>
+<td style="text-align: right;"><a href="https://omlx.ai/benchmarks/performance/2lecpa1l">98.6¹</a></td>
+<td style="text-align: right;"><a href="https://omlx.ai/benchmarks/performance/cl1tffqe">84.9</a>–<a href="https://omlx.ai/benchmarks/performance/223fpemo">98.4</a></td>
+<td style="text-align: right;"><a href="https://omlx.ai/benchmarks/performance/vce37ebl">133.2²</a></td>
+</tr>
+<tr>
+<td>Qwen3.8 27B</td>
+<td style="text-align: right;"><a href="https://omlx.ai/benchmarks/performance/4atpth6k">17.4</a></td>
+<td style="text-align: right;"><a href="https://omlx.ai/benchmarks/performance/cn2ipgct">17.9</a></td>
+<td style="text-align: right;"><a href="https://omlx.ai/benchmarks/performance/evx1tgiw">32.9</a></td>
+</tr>
+<tr>
+<td>Qwen4 35B</td>
+<td style="text-align: right;"><a href="https://omlx.ai/benchmarks/performance/cklspmhi">99.5</a></td>
+<td style="text-align: right;"><a href="https://omlx.ai/benchmarks/performance/wm6fbg2k">102.1</a></td>
+<td style="text-align: right;"><a href="https://omlx.ai/benchmarks/performance/vbxzrjsa">143.0</a></td>
+</tr>
+<tr>
+<td>Gemma 4 26B</td>
+<td style="text-align: right;"><a href="https://omlx.ai/benchmarks/performance/kcplc7im">67.0</a></td>
+<td style="text-align: right;"><a href="https://omlx.ai/benchmarks/performance/p1quumfh">70.0</a></td>
+<td style="text-align: right;"><a href="https://omlx.ai/benchmarks/performance/dd40bzuh">106.9</a></td>
+</tr>
+<tr>
+<td>Qwen3.5 9B</td>
+<td style="text-align: right;"><a href="https://omlx.ai/benchmarks/performance/cgkpfwtd">56.0</a></td>
+<td style="text-align: right;"><a href="https://omlx.ai/benchmarks/performance/ojnjxaie">55.9</a></td>
+<td style="text-align: right;"><a href="https://omlx.ai/benchmarks/performance/thicm3b2">98.9</a></td>
+</tr>
+</tbody>
+</table></div>
+<p>¹ The Qwen3.5 Pro 16 run enabled Apple Neural Engine prefill. ² This older Max submission lacks detailed acceleration settings. Other uploads use differing macOS and oMLX versions, prompt content and sometimes conversion labels. Some Qwen4 runs use release candidates. The logs list chip and RAM but do not establish the Mac chassis, cooling or checkpoint hash. I did not reproduce them on a Mac.</p>
+<h3 id="how-long-will-a-response-take">How long will a response take?</h3>
+<p>For Qwen3.6-35B-A3B these three runs had DFlash, MTP, SpecPrefill and TurboQuant disabled. Input speed measures how quickly the model reads. Output speed measures how quickly it writes.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable comparison table"><table>
+<thead>
+<tr>
+<th>Run</th>
+<th style="text-align: right;">Prompt tok/s</th>
+<th style="text-align: right;">First token</th>
+<th style="text-align: right;">Peak reported</th>
+<th style="text-align: right;">Estimated 512-token response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://omlx.ai/benchmarks/performance/wlhefn49">Pro 16, oMLX 0.8.2</a></td>
+<td style="text-align: right;">2,878</td>
+<td style="text-align: right;">1.423 s</td>
+<td style="text-align: right;">20.0 GB</td>
+<td style="text-align: right;">6.5 s</td>
+</tr>
+<tr>
+<td><a href="https://omlx.ai/benchmarks/performance/wncx59cx">Pro 20, oMLX 0.8.5</a></td>
+<td style="text-align: right;">2,047</td>
+<td style="text-align: right;">2.001 s</td>
+<td style="text-align: right;">20.0 GB</td>
+<td style="text-align: right;">6.8 s</td>
+</tr>
+<tr>
+<td><a href="https://omlx.ai/benchmarks/performance/7qtihg3v">Max 40, oMLX 0.8.2</a></td>
+<td style="text-align: right;">2,867</td>
+<td style="text-align: right;">1.429 s</td>
+<td style="text-align: right;">20.0 GB</td>
+<td style="text-align: right;">4.7 s</td>
+</tr>
+</tbody>
+</table></div>
+<p>The last column is <strong>calculated</strong> as first-token seconds + 511 ÷ decode rate, assuming a warm model and constant speed. The Pro 16 run used mixed code and the others used Python. This illustrates why a faster decode result can still finish later. Loading, hidden thinking, long context, tools and queueing add time. For instance, 2,000 extra reasoning tokens at 100 tokens/s add about 20 seconds before the final answer.</p>
+<h2 id="run-in-omlx">Run in oMLX</h2>
+<p>This is the closest route to the published measurements. Choose it instead of the script if you want a desktop interface. Downloading both ways may store duplicate weights.</p>
+<ol>
+<li>Install the Apple silicon DMG for your macOS version from <a href="https://github.com/jundot/omlx/releases">oMLX releases</a>. The <a href="https://github.com/jundot/omlx/releases/tag/v0.8.5">0.8.5 release</a> is a reference for these steps. Move the app to Applications.</li>
+<li>Launch the app, select a model directory and start the local server. In <a href="http://localhost:8000/admin">Admin</a> open <strong>Downloader → Hugging Face → Repository ID</strong>. Choose MLX and download <strong>one</strong> full checkpoint from the list below.</li>
+<li>Click the status badge to load it. Open <a href="http://localhost:8000/admin/chat">Chat</a>, select the model and send the arithmetic check. Keep remote code disabled for these conversions. If your version asks to run model code, verify the exact ID and update the app before continuing.</li>
+<li>Start with a fresh chat, a 4,096-token prompt or smaller, an 8,192-token window if configurable, one request and 512 output tokens. Turn off optional accelerators for the first test. Unload the model before trying the next. See the <a href="https://github.com/jundot/omlx/tree/v0.8.5#quick-start">app quick start</a>.</li>
+</ol>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable comparison table"><table>
+<thead>
+<tr>
+<th>Choice</th>
+<th>Paste this repository ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Default</td>
+<td><code>mlx-community/Qwen3.6-35B-A3B-4bit</code></td>
+</tr>
+<tr>
+<td>Original 35B</td>
+<td><code>mlx-community/Qwen3.5-35B-A3B-4bit</code></td>
+</tr>
+<tr>
+<td>Dense reasoning</td>
+<td><code>mlx-community/Qwen3.8-27B-4bit</code></td>
+</tr>
+<tr>
+<td>Software agent</td>
+<td><code>mlx-community/Qwen4-35B-A3B-4bit</code></td>
+</tr>
+<tr>
+<td>Alternative family</td>
+<td><code>mlx-community/gemma-4-26b-a4b-it-4bit</code></td>
+</tr>
+<tr>
+<td>Smallest here</td>
+<td><code>mlx-community/Qwen3.5-9B-4bit</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>The <a href="https://huggingface.co/mlx-community/Qwen4-35B-A3B-4bit/blob/8f55c0174eea7d6ee46ccaefdc1b59b219800209/README.md">Qwen4 conversion notes</a> specify a standard tokenizer, text and image support, no video and no MTP head. Its <a href="https://huggingface.co/Qwen/Qwen4-35B-A3B#model-overview">architecture</a> includes a further 20B n-gram embedding beyond the named 35B. That helps explain the larger download. The included MLX LM launcher targets only Qwen3.5 and Qwen3.6 35B.</p>
+<h2 id="why-qwen-35b-runs-quickly">Why Qwen 35B runs quickly</h2>
+<p><a href="https://huggingface.co/Qwen/Qwen3.6-35B-A3B#model-overview">Qwen3.6-35B-A3B</a> is a mixture of experts. The 35B describes total language parameters. About 3B participate for each token. Each expert layer routes the token to eight of 256 experts and also uses a shared expert. Different tokens can select different experts, so keep the whole model available. This explains how the sparse 35B can stream faster than a dense 9B while occupying much more memory.</p>
+<p><strong>Weight traffic.</strong> Decode processes one new token per stream at each ordinary step. Four-bit packing cuts the weight bytes that the GPU needs to read. Quantization scales, routing, active embeddings, unpacking, memory reuse and kernel efficiency all affect the real rate. Dividing bandwidth by the full sparse checkpoint size gives a misleading prediction. A model's nominal bit width also omits tensors stored at higher precision.</p>
+<p><strong>Attention state.</strong> Ten of the 40 layers use full attention. The other 30 use Gated DeltaNet with recurrent state. MLX LM creates <a href="https://github.com/ml-explore/mlx-lm/blob/v0.32.2/mlx_lm/models/qwen3_5.py#L347-L348">different cache objects for those layers</a>. For one sequence with two KV heads of width 256 and two bytes per value, the full-attention portion is <code>2 × 10 × 2 × 256 × 2 = 20,480 bytes/token</code>. That is 80 MiB at 4,096 tokens and 640 MiB at 32,768. Add recurrent state, allocation rounding, activations, temporary workspaces, weights, other cached conversations and the operating system. These figures describe only the conventional key/value tensors.</p>
+<p><strong>Prompt processing.</strong> The GPU can process many known prompt positions together. Larger prefill chunks can improve utilization and require more temporary memory. Smaller chunks can avoid pressure. Choose using the measured first-token delay and total request time. Reusing an exact prompt prefix can help repeated work. Keep common instructions and tool definitions stable at the beginning and put changing content at the end. Check <code>usage.prompt_tokens_details.cached_tokens</code> when present. Hybrid caches can restrict which prefixes the <a href="https://github.com/ml-explore/mlx-lm/blob/v0.32.2/mlx_lm/server.py#L838-L864">server can reuse</a>.</p>
+<p><strong>Reasoning budget.</strong> Both pinned templates default to thinking. The script sets <code>enable_thinking=false</code> for direct answers using the <a href="https://huggingface.co/mlx-community/Qwen3.6-35B-A3B-4bit/blob/38740b847e4cb78f352aba30aa41c76e08e6eb46/chat_template.jinja">template's supported switch</a>. This can reduce the number of generated tokens without raising the hardware's token rate. Use <code>--think</code> for harder problems. Inspect the answer and finish reason before lowering output limits.</p>
+<h2 id="test-multi-token-prediction">Test multi-token prediction</h2>
+<p>For longer coding completions try this optional <strong>oMLX</strong> experiment after measuring the default. It needs a different checkpoint. A draft head proposes extra tokens, then the main model checks them. Accepted tokens can save serial passes. When proposals are rejected often, verification, memory traffic and extra work can cancel the benefit. See the <a href="https://sandeshbagmare.github.io/low-memory-llm-guide/#draft">draft model walkthrough</a>.</p>
+<ol>
+<li>Stop the MLX LM server and unload the baseline model. Download <a href="https://huggingface.co/Jundot/Qwen3.6-35B-A3B-oQ4e-mtp/tree/1238597fa6806fa0d9e957d716104fea8b5808c9">Jundot/Qwen3.6-35B-A3B-oQ4e-mtp</a> in oMLX. Budget about <strong>22.13 GB</strong> for this additional mixed-precision checkpoint. Its weights include an MTP head.</li>
+<li>In Model Settings start with Lightning MTP off. Disable DFlash, SpecPrefill, TurboQuant, expert offload and VLM MTP. Run the built-in performance benchmark with a Python code prompt, 4,096 input tokens, 128 generated tokens and one stream. Keep results private. Log first token, generation speed and memory.</li>
+<li>Enable <strong>Lightning MTP</strong>, keeping the same checkpoint. On Pro try adaptive maximum depth 3 if the control is available. On Max start with the default. Review the settings in the linked runs. The <strong>Copy Recipe</strong> and <strong>Apply custom recipe</strong> controls can transfer settings across compatible versions. Check context and cache limits after importing a recipe.</li>
+<li>Warm up both settings. Alternate their order and take at least three measurements each. Repeat using a normal code edit and one writing prompt. Keep MTP only if it improves median time to a correct result without sustained swap growth. To revert, turn it off or unload the extra checkpoint and select the original MLX model.</li>
+</ol>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable comparison table"><table>
+<thead>
+<tr>
+<th>oMLX 0.8.5 run</th>
+<th style="text-align: right;">Prompt tok/s</th>
+<th style="text-align: right;">Decode tok/s</th>
+<th style="text-align: right;">First token</th>
+<th style="text-align: right;">Peak reported</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://omlx.ai/benchmarks/performance/jswa9b90">Pro 20, MTP off</a></td>
+<td style="text-align: right;">3,308</td>
+<td style="text-align: right;">78.7</td>
+<td style="text-align: right;">1.238 s</td>
+<td style="text-align: right;">21.2 GB</td>
+</tr>
+<tr>
+<td><a href="https://omlx.ai/benchmarks/performance/oc8k91n3">Pro 20, MTP on</a></td>
+<td style="text-align: right;">3,283</td>
+<td style="text-align: right;">109.1</td>
+<td style="text-align: right;">1.248 s</td>
+<td style="text-align: right;">22.5 GB</td>
+</tr>
+<tr>
+<td><a href="https://omlx.ai/benchmarks/performance/8rvs1e7s">Max 40, MTP on</a></td>
+<td style="text-align: right;">6,558</td>
+<td style="text-align: right;">160.6</td>
+<td style="text-align: right;">0.625 s</td>
+<td style="text-align: right;">22.5 GB</td>
+</tr>
+</tbody>
+</table></div>
+<p>The two Pro uploads differ by <strong>39% in decode speed</strong> while first-token delay is nearly unchanged. The 109.1 result is close to the ordinary 4-bit Pro example of 106.7 above. The 39% comparison applies only to the two mixed-precision runs. There is no corresponding Max control here. These logs omit the checkpoint revision. The linked revision is a reproducible download choice.</p>
+<p>The <a href="https://github.com/jundot/omlx/blob/318f6c65e1ba74772233e67b0c0e1b094f5ba96c/omlx/admin/benchmark.py#L1056-L1066">oMLX 0.8.5 benchmark loop</a> uses greedy generation, ignores early EOS and skips cache storage. Its <a href="https://github.com/jundot/omlx/blob/318f6c65e1ba74772233e67b0c0e1b094f5ba96c/omlx/admin/benchmark.py#L51-L55">default is 128 output tokens</a> and <a href="https://github.com/jundot/omlx/blob/318f6c65e1ba74772233e67b0c0e1b094f5ba96c/omlx/admin/benchmark.py#L2609-L2623">custom lengths are excluded from upload</a>. That is why the sampler preferences on a model page may differ from the test. The script uses its own fixed code prompt and honors EOS. Compare settings within each runtime first.</p>
+<h2 id="fix-slow-or-failed-runs">Fix slow or failed runs</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable comparison table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>First action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>x86_64</code> or an incompatible wheel</td>
+<td>Turn off Rosetta for Terminal and use a native Python. Recheck <code>uname -m</code> and <code>python3.12 -c 'import platform; print(platform.machine())'</code>.</td>
+</tr>
+<tr>
+<td>Download stops</td>
+<td>Check free space on the Hugging Face cache volume and rerun the same command. Keep the revision unchanged.</td>
+</tr>
+<tr>
+<td>Long delay before the answer</td>
+<td>Separate cold loading from prefill. Use <code>serve</code> for repeated work. Shorten the input, then retest chunk sizes.</td>
+</tr>
+<tr>
+<td>Fast token rate but slow task</td>
+<td>Count reasoning tokens, retries and tool calls. Ask for a shorter answer or disable thinking for simple tasks.</td>
+</tr>
+<tr>
+<td>Memory pressure turns yellow or red, or swap keeps growing</td>
+<td>Stop the run. Unload duplicate models. Try <code>ask --step 512</code> with a short prompt, one stream, or the 9B model. Do not raise system memory limits.</td>
+</tr>
+<tr>
+<td>Preset rejected or incomplete answer</td>
+<td>Check the revision, template and output cap. Run <code>ask</code> with the failing instruction. Inspect any early stop or extra formatting before retesting.</td>
+</tr>
+<tr>
+<td>Chat works but API fails</td>
+<td>Verify the port, loopback URL and <code>default_model</code> alias. Use the chat completions endpoint and read the server log.</td>
+</tr>
+<tr>
+<td>Fast first run, slow later runs</td>
+<td>Compare power mode, fans, background applications, swap and input length. Repeat after a few minutes under the intended load.</td>
+</tr>
+</tbody>
+</table></div>
+<p>For implementation details, inspect the pinned <a href="https://github.com/ml-explore/mlx-lm/blob/v0.32.2/mlx_lm/utils.py#L648-L708">MLX loader</a>, <a href="https://github.com/ml-explore/mlx-lm/blob/v0.32.2/mlx_lm/models/qwen3_5_moe.py#L21-L52">MoE weight mapping</a>, <a href="https://github.com/ml-explore/mlx-lm/blob/v0.32.2/mlx_lm/tokenizer_utils.py#L391-L406">tokenizer</a> and <a href="https://github.com/ml-explore/mlx-lm/blob/v0.32.2/mlx_lm/generate.py#L665-L771">streaming timing code</a>. The launcher and presets were checked against source and simulated responses. Native execution and speed still need verification on your Mac.</p>
+<footer class="footer"><a href="https://github.com/sandeshbagmare/low-memory-llm-guide/blob/main/MACBOOK-M5-48GB.md">Read the Markdown file</a> · <a href="index.html">Inference field guide</a> · <a href="catalog.html">Project catalog</a></footer>
+</main></div></body></html>
