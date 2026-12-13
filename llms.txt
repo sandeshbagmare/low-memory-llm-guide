@@ -1,0 +1,20 @@
+# Small-RAM LLM Inference
+
+> Source-linked technical field guide to model inference, training and serving on constrained memory. US English. Updated December 13, 2026.
+
+## Core pages
+- [Field guide](https://sandeshbagmare.github.io/low-memory-llm-guide/): inference pipeline, memory calculator, model fit, quantization, KV cache, speculative decoding, runtime comparisons, Android setup, fine-tuning and benchmark interpretation.
+- [Static project catalog](https://sandeshbagmare.github.io/low-memory-llm-guide/catalog.html): 29 source-linked profiles with setup snippets, hardware, memory, speed evidence, mechanisms and limitations. Catalog content is rendered in HTML and does not require JavaScript.
+- [Repository and contribution guide](https://github.com/sandeshbagmare/low-memory-llm-guide): editable sources and data files.
+
+## Scope and interpretation
+The 4 GB title describes a constrained device class, not a promise that every listed model fits. A decimal 4 GB is about 3.73 GiB. Memory estimates separate weight storage from runtime, cache, buffers and operating-system use. Speed values preserve their source workload and are not portable guarantees. Each profile links to primary project documentation, model cards or papers. Check licenses and current setup commands before use.
+
+## Structured source data
+- [Complete JSON catalog](https://sandeshbagmare.github.io/low-memory-llm-guide/catalog.json) with 29 implementation notes, source-code permalinks and primary references.
+- [Inference profiles](https://github.com/sandeshbagmare/low-memory-llm-guide/blob/main/content/inference.json)
+- [Serving runtimes](https://github.com/sandeshbagmare/low-memory-llm-guide/blob/main/content/serving.json)
+- [Training and fine-tuning](https://github.com/sandeshbagmare/low-memory-llm-guide/blob/main/content/training.json)
+- [Offloading](https://github.com/sandeshbagmare/low-memory-llm-guide/blob/main/content/offload.json)
+- [Edge and desktop applications](https://github.com/sandeshbagmare/low-memory-llm-guide/blob/main/content/edge.json)
+

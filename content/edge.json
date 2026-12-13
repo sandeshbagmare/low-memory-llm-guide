@@ -1,0 +1,96 @@
+[
+  {
+    "name": "Ollama",
+    "repo": "https://github.com/ollama/ollama",
+    "platform": "Linux, macOS, Windows · CPU or supported GPU",
+    "use": "Serve a small model to several local apps through one API",
+    "memory": "The smollm2:135m tag stores 271 MB of F16 weights. CPU execution needs no discrete GPU. Allow extra RAM for the service, the attention cache and working buffers. Start with one request and 512 tokens of context.",
+    "speed": "The model listing gives no device-specific speed. Divide eval_count by eval_duration in nanoseconds and multiply by 1 billion for generated tokens/s. Check load_duration separately on the first request.",
+    "how": "A resident process can reuse loaded weights across requests. Keeping a model warm saves load time. Limiting num_ctx reduces the space reserved for attention keys and values per parallel request. Use ollama ps to check the CPU and GPU split and ollama stop to free memory after use.",
+    "setup": "# Install Ollama from ollama.com/download and start the app.\n# For a manual server, run ollama serve in another terminal.\nollama pull smollm2:135m\ncurl -sS http://localhost:11434/api/generate -d '{\"model\":\"smollm2:135m\",\"prompt\":\"Name three fruits.\",\"stream\":false,\"options\":{\"num_ctx\":512,\"num_predict\":32}}'\nollama ps\nollama stop smollm2:135m",
+    "caveat": "The example uses a POSIX shell. Increasing concurrency can multiply the cache budget. Check that your model tag still points to the same precision before comparing results.",
+    "sources": [
+      "https://github.com/ollama/ollama",
+      "https://ollama.com/download",
+      "https://ollama.com/library/smollm2:135m",
+      "https://docs.ollama.com/api/generate",
+      "https://docs.ollama.com/faq"
+    ],
+    "trace": "When a request reuses a model, useLoadedRunner() increments its reference count, cancels pending expiration and applies the requested session duration. This can cut the delay before a follow-up answer starts. A long keep-alive also ties up RAM or VRAM that another model may need.",
+    "code": "https://github.com/ollama/ollama/blob/0befa6ed6d8915a24ea23879090bb3cceb0ae1e8/server/sched.go#L543-L560"
+  },
+  {
+    "name": "MLX LM",
+    "repo": "https://github.com/ml-explore/mlx-lm",
+    "platform": "Python · Apple silicon Mac",
+    "use": "Generate text with a small 4-bit model and cap the attention cache",
+    "memory": "The Qwen2.5-0.5B-Instruct 4-bit tensor file is 278 MB. Apple silicon shares system memory between CPU and GPU. Leave space for macOS, Python, cache tensors and temporary arrays. The model card gives no total RAM minimum.",
+    "speed": "The linked checkpoint has no matched hardware benchmark. The CLI reports separate prompt and generation rates and peak memory. Repeat the same prompt with two prefill step sizes to check the trade-off.",
+    "how": "MLX arrays can be used on CPU and GPU in shared memory. Packed 4-bit weights reduce reads in bandwidth-limited decoding. Processing the prompt in chunks of 128 tokens limits temporary allocations. A rotating KV cache caps the number of retained token positions at 512 in this example.",
+    "setup": "python3 -m venv .venv\n. .venv/bin/activate\npython -m pip install mlx-lm\nmlx_lm.generate --model mlx-community/Qwen2.5-0.5B-Instruct-4bit --prompt 'Name three fruits.' --max-kv-size 512 --prefill-step-size 128 --max-tokens 32",
+    "caveat": "Rotation can discard information from earlier in the conversation. Test a long prompt with a fact near the beginning before choosing a tight limit.",
+    "sources": [
+      "https://github.com/ml-explore/mlx-lm",
+      "https://github.com/ml-explore/mlx-lm/blob/main/mlx_lm/generate.py",
+      "https://github.com/ml-explore/mlx",
+      "https://huggingface.co/mlx-community/Qwen2.5-0.5B-Instruct-4bit/tree/main"
+    ],
+    "trace": "For a single new token, RotatingKVCache._update_in_place() wraps its write index after a protected prefix and replaces older entries. This limits decode memory at the cost of losing older context. During multi-token prefill, a chunk of 128 tokens can temporarily extend a 512-position window to 639 positions.",
+    "code": "https://github.com/ml-explore/mlx-lm/blob/ba37bdb78c9990b248a22a3b9994eb30722ace08/mlx_lm/models/cache.py#L473-L525"
+  },
+  {
+    "name": "LiteRT-LM",
+    "repo": "https://github.com/google-ai-edge/LiteRT-LM",
+    "platform": "Android, iOS and desktop · CPU, GPU or supported NPU",
+    "use": "Test mobile inference with a desktop CLI before shipping a native app",
+    "memory": "The Gemma 4 E2B package below is 2.59 GB. Google reports 1,733 MB peak CPU memory on the Galaxy S26 Ultra CPU run. Peak CPU memory excludes the rest of the phone and cannot establish a 4 GB device minimum. A GPU is optional.",
+    "speed": "Google reports 557 prompt and 47 generated tokens/s on the Galaxy S26 Ultra CPU with Gemma 4 E2B. The GPU reached 3,808 and 52 tokens/s respectively. Time to first token fell from 1.8 to 0.3 seconds. These are phone measurements. The desktop example uses a different workload.",
+    "how": "The runtime loads a packaged model and dispatches operators to the selected hardware backend. A GPU can process many prompt positions in parallel. Each ordinary decode step depends on the last token, which limits its gain. On supported models, speculative decoding lets a draft predictor propose several tokens for the target to check together.",
+    "setup": "# On a supported desktop with uv installed\nuv tool install litert-lm\nlitert-lm run --from-huggingface-repo=litert-community/gemma-4-E2B-it-litert-lm gemma-4-E2B-it.litertlm --backend=cpu --prompt=\"Name three fruits.\"",
+    "caveat": "Use the native mobile SDK for app integration. Hardware-specific NPU packages require matching chips and drivers. Check the Gemma terms before distributing weights.",
+    "sources": [
+      "https://github.com/google-ai-edge/LiteRT-LM",
+      "https://ai.google.dev/edge/litert-lm/overview",
+      "https://ai.google.dev/edge/litert-lm/cli",
+      "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/tree/main"
+    ],
+    "trace": "In adaptive mode, SpeculativeDecodingController::DecideAdaptive() tries to load a draft predictor and falls back to ordinary decoding if it cannot. Observe() feeds the elapsed time and emitted token count back to the policy. This lets the runtime weigh the extra drafting work against the number of tokens each step produces.",
+    "code": "https://github.com/google-ai-edge/LiteRT-LM/blob/a6284a6b47e54eb410e0551e4eb7357c18c085e7/runtime/executor/speculative_decoding_controller.cc#L62-L119"
+  },
+  {
+    "name": "Transformers.js",
+    "repo": "https://github.com/huggingface/transformers.js",
+    "platform": "JavaScript · Node.js CPU, browser WebAssembly or WebGPU",
+    "use": "Embed an offline-capable text generator in a JavaScript application",
+    "memory": "SmolLM2-135M-Instruct has a 137 MB INT8 ONNX file and a 270 MB FP16 file. The CPU example requires no GPU. Runtime buffers, cache tensors and the JavaScript heap increase peak memory. Browser limits vary by device.",
+    "speed": "No matched speed is listed for this graph. Time a second call after the pipeline loads. Count newly generated tokens and exclude the prompt. This yields an end-to-end rate that includes prompt processing.",
+    "how": "The pipeline tokenizes input and runs a downloaded ONNX graph through ONNX Runtime. Choosing int8 loads a prequantized graph and reduces weight traffic. The browser can use WebAssembly on CPU or WebGPU on supported devices. Reuse a single pipeline to avoid repeated session creation and weight allocation.",
+    "setup": "# In a new directory with Node.js and npm\nnpm init -y\nnpm install @huggingface/transformers\nnode --input-type=module <<'JS'\nimport { pipeline } from '@huggingface/transformers'\nconst generate = await pipeline('text-generation', 'HuggingFaceTB/SmolLM2-135M-Instruct', { dtype: 'int8' })\nconsole.log(await generate('The sun rose over', { max_new_tokens: 32, do_sample: false }))\nJS",
+    "caveat": "This example runs in Node.js. Benchmark again in your target browser. Check actual file sizes before picking a dtype. The plain q4 graph here is 182 MB, larger than INT8.",
+    "sources": [
+      "https://github.com/huggingface/transformers.js",
+      "https://huggingface.co/docs/transformers.js/en/guides/dtypes",
+      "https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct/tree/main/onnx"
+    ],
+    "trace": "In getSession(), selectDtype() chooses a precision and a lookup table maps it to an ONNX filename suffix. The loader then requests that specific graph. Choosing int8 can reduce the download and memory footprint only if that variant exists and the execution provider supports its operators.",
+    "code": "https://github.com/huggingface/transformers.js/blob/236636fcd9789ecff11a6d83c77372c9d98c8bae/packages/transformers/src/models/session.js#L53-L95"
+  },
+  {
+    "name": "llamafile",
+    "repo": "https://github.com/mozilla-ai/llamafile",
+    "platform": "Linux, macOS, BSD and Windows · CPU or supported GPU",
+    "use": "Carry a model and its inference engine in one executable",
+    "memory": "The Qwen3.5-0.8B Q8_0 bundle is 1.23 GB including executable code. CPU execution needs no discrete GPU. Resident pages, context and compute buffers determine actual RAM use. Upstream gives no fixed minimum for this bundle.",
+    "speed": "The quick start publishes no device-specific rate for this bundle. Compare prompt and generation timings against the same model, quantization and context on llama.cpp. Packaging alone gives no throughput guarantee.",
+    "how": "The executable combines a portable runtime with model data and uses llama.cpp for inference. Q8_0 stores blocks of 8-bit weights with scales. This reduces the weight bytes read per generated token relative to FP16. Bundling saves installation steps and lets the same file travel between supported systems.",
+    "setup": "# Linux, macOS or BSD\ncurl -fLO https://huggingface.co/mozilla-ai/llamafile_0.10/resolve/main/Qwen3.5-0.8B-Q8_0.llamafile\nchmod +x Qwen3.5-0.8B-Q8_0.llamafile\n./Qwen3.5-0.8B-Q8_0.llamafile",
+    "caveat": "Treat a bundle as executable software. Use a trusted release and verify its checksum. On Windows add an .exe extension and keep the bundled executable below the 4 GB size limit.",
+    "sources": [
+      "https://github.com/mozilla-ai/llamafile",
+      "https://huggingface.co/mozilla-ai/llamafile_0.10/tree/main",
+      "https://github.com/ggml-org/llama.cpp"
+    ],
+    "trace": "In llamafile_open_zip(), the loader checks that the embedded weights are uncompressed and maps them directly from the executable with mmap(). This avoids extracting a separate copy. The OS still needs physical memory for active pages, and rereading evicted pages can slow down generation.",
+    "code": "https://github.com/mozilla-ai/llamafile/blob/389ca81d4bdd5bfe0f2be86dfae3a05cb7606cff/llamafile/llamafile.c#L219-L279"
+  }
+]

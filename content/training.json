@@ -1,0 +1,132 @@
+[
+  {
+    "caveat": "The author deprecated this repository in favor of nanochat. This small CPU exercise teaches next-character prediction. Judge it by validation loss and sample quality on held-out text. Expect little general language ability.",
+    "how": "Reducing the hidden width to 128 shrinks the attention projections and feed-forward matrices, whose parameter counts grow roughly with width squared. Four layers repeat that work four times. A 64-character window caps the attention matrix at 4,096 entries per head per sequence. The 65-character vocabulary also makes the output layer unusually cheap. The trainer memory-maps token IDs and samples short slices, keeping most of the corpus outside the batch.",
+    "memory": "Calculated for the CPU recipe below. Roughly 804,000 parameters × 16 bytes for FP32 weights, gradients and two Adam moments comes to 12.3 MiB. Leave additional system RAM for PyTorch, activations and the OS. No GPU required.",
+    "name": "nanoGPT",
+    "trace": "In get_batch, NumPy maps 16-bit token IDs from the dataset and PyTorch stacks only the sampled windows. The targets start one token later than the inputs. Converting both windows to 64-bit integers keeps the whole corpus out of the conversion step, but random reads can stall training when the pages are cold.",
+    "code": "https://github.com/karpathy/nanoGPT/blob/3adf61e154c3fe3fca428ad6bc3818b27a3b8291/train.py#L116-L131",
+    "platform": "CPU · PyTorch",
+    "repo": "https://github.com/karpathy/nanoGPT",
+    "setup": "git clone https://github.com/karpathy/nanoGPT.git\ncd nanoGPT\npython -m pip install torch numpy requests tiktoken\npython data/shakespeare_char/prepare.py\npython train.py config/train_shakespeare_char.py --device=cpu --compile=False --dtype=float32 --eval_iters=20 --log_interval=1 --block_size=64 --batch_size=12 --n_layer=4 --n_head=4 --n_embd=128 --max_iters=2000 --lr_decay_iters=2000 --dropout=0.0\npython sample.py --device=cpu --out_dir=out-shakespeare-char --num_samples=1 --max_new_tokens=120",
+    "sources": [
+      "https://github.com/karpathy/nanoGPT#quick-start",
+      "https://github.com/karpathy/nanoGPT/blob/master/model.py",
+      "https://github.com/karpathy/nanoGPT/blob/master/data/shakespeare_char/prepare.py"
+    ],
+    "speed": "The author reports about three minutes for the reduced 2,000-iteration CPU example. The exact laptop and sustained clock are unspecified. Each batch has 12 × 64 character targets, so avoid comparisons with subword generation rates.",
+    "use": "Train a character model from scratch"
+  },
+  {
+    "caveat": "The starter pack downloads extra files, including multiple model copies. The CPU program demonstrates loss and sampling during a short run. It does not save a reusable fine-tuned checkpoint. The example sampler recomputes the entire sequence on every step.",
+    "how": "The CPU example loads pretrained weights and pretokenized Shakespeare. It allocates contiguous buffers for parameters and activations and reuses them across updates. Short sequences keep activation buffers small, and OpenMP divides selected loops among CPU threads. Backpropagation and AdamW still update every weight. Lowering batch size in train_gpt2.c reduces activation memory, while parameter and optimizer allocations stay fixed.",
+    "memory": "Calculated for GPT-2 124M at batch 4 and context 64. The C example stores four FP32 arrays of 124,439,808 values and two of 73,323,776, totaling about 2.40 GiB before the loader, thread stacks and OS. No GPU required. Check free RAM before trying a 4 GB machine.",
+    "name": "llm.c",
+    "trace": "On its first call, gpt2_forward records the batch size and sequence length, then uses fill_in_activation_sizes to size one reusable activation buffer. Later calls skip that allocation. Changing either dimension mid-run makes the CPU example exit, so choose both before the first batch.",
+    "code": "https://github.com/karpathy/llm.c/blob/f1e2ace651495b74ae22d45d1723443fd00ecd3a/train_gpt2.c#L789-L813",
+    "platform": "CPU · C and OpenMP",
+    "repo": "https://github.com/karpathy/llm.c",
+    "setup": "# Linux with GCC, Make, Bash, curl and Git\ngit clone https://github.com/karpathy/llm.c.git\ncd llm.c\nbash dev/download_starter_pack.sh\nmake train_gpt2\nOMP_NUM_THREADS=4 ./train_gpt2",
+    "sources": [
+      "https://github.com/karpathy/llm.c#quick-start-cpu",
+      "https://github.com/karpathy/llm.c/blob/master/train_gpt2.c",
+      "https://github.com/karpathy/llm.c/blob/master/dev/download_starter_pack.sh"
+    ],
+    "speed": "The README shows 1,289–1,369 ms for steps 1–3 on an M3 Max MacBook Pro. At 256 targets per step that works out to roughly 187–199 training tokens/s. The timer excludes periodic validation and text generation.",
+    "use": "Inspect a full GPT-2 training step"
+  },
+  {
+    "caveat": "One step only verifies the training path. For a real task, train on diverse batches, clear gradients before each update and monitor separate validation data. Reload the same base model and add the saved adapter with PeftModel.from_pretrained.",
+    "how": "LoRA freezes the original matrix W and learns a correction B × A. Here the fused query, key and value projection maps 512 inputs to 1,536 outputs. Rank 4 needs 4 × (512 + 1,536) trainable values per layer. Only those factors need gradients and optimizer history. Backpropagation still passes through the frozen network. This example makes one real optimizer update, saves the adapter and leaves the base checkpoint unchanged.",
+    "memory": "Calculated for the CPU example. Pythia’s 70,426,624 FP32 weights occupy 268.7 MiB. Six rank-4 adapters add 49,152 trainable values, or 0.75 MiB for their FP32 weights, gradients and two Adam moments. Activations, logits, framework and loading peaks add to this. No GPU required.",
+    "name": "Hugging Face PEFT",
+    "trace": "For ordinary LoRA, Linear.forward runs the base layer, passes the input through dropout and two smaller projections, then adds the scaled correction. Leaving adapters separate makes switching them easy but adds two matrix products per active adapter. A merged layer takes the direct base-layer path.",
+    "code": "https://github.com/huggingface/peft/blob/4461435226634ddd12b788d5a28cad6cb0f9c412/src/peft/tuners/lora/layer.py#L1241-L1270",
+    "platform": "CPU or GPU · PyTorch",
+    "repo": "https://github.com/huggingface/peft",
+    "setup": "python -m pip install torch transformers peft\npython - <<'PY'\nimport torch\nfrom transformers import AutoModelForCausalLM, AutoTokenizer\nfrom peft import LoraConfig, get_peft_model\nname = 'EleutherAI/pythia-70m'\ntok = AutoTokenizer.from_pretrained(name)\nbase = AutoModelForCausalLM.from_pretrained(name).float()\ncfg = LoraConfig(r=4, lora_alpha=8, target_modules=['query_key_value'], task_type='CAUSAL_LM')\nm = get_peft_model(base, cfg).train()\nm.print_trainable_parameters()\nx = tok('A small train pulled into the station.', return_tensors='pt').input_ids\nopt = torch.optim.AdamW((p for p in m.parameters() if p.requires_grad), lr=1e-4)\nloss = m(input_ids=x, labels=x, use_cache=False).loss\nloss.backward()\nopt.step()\nprint('Pre-update loss:', loss.item())\nm.save_pretrained('pythia-adapter')\nPY",
+    "sources": [
+      "https://github.com/huggingface/peft#why-you-should-use-peft",
+      "https://huggingface.co/EleutherAI/pythia-70m",
+      "https://huggingface.co/EleutherAI/pythia-70m/blob/main/config.json",
+      "https://github.com/huggingface/transformers/blob/main/src/transformers/models/gpt_neox/modeling_gpt_neox.py"
+    ],
+    "speed": "No comparable CPU speed for this recipe is published in the project guide. The PEFT team reports a separate memory comparison on T0-3B using an A100 80 GB, with 14.4 GB of GPU memory for LoRA versus 47.14 GB for full tuning. That ratio cannot predict time per step.",
+    "use": "Fine-tune Pythia-70M with LoRA"
+  },
+  {
+    "caveat": "The original repository pins a historical stack. The modern one-step example tests the method on an open base model. It cannot reproduce Guanaco’s results. Check peak reserved memory and free VRAM as well as allocated tensors.",
+    "how": "NormalFloat 4 (NF4) uses a 16-value codebook tailored to roughly normal weights. Groups share a scaling factor, and double quantization compresses those factors too. Linear layers dequantize for computation, while gradients flow through the frozen base into trainable low-rank factors. The original method can page optimizer state into host RAM during spikes. This tiny example uses ordinary AdamW on the adapters and the current PEFT interface.",
+    "memory": "The paper reports fine-tuning a 65B model on one 48 GB GPU. For the 0.49B example below, fully packed 4-bit weights would be about 245 MB. Actual use is higher. Its 151,936 × 896 embedding table alone takes about 519 MiB if kept in FP32. Use a CUDA GPU with BF16 support for this recipe.",
+    "name": "QLoRA",
+    "trace": "In get_accelerate_model, BitsAndBytesConfig separates the 4-bit storage format from the arithmetic precision and the option to compress quantization scales. Selecting NF4 still allows FP16, BF16 or FP32 computation. Budget extra memory for those wider intermediate values when choosing a batch size.",
+    "code": "https://github.com/artidoro/qlora/blob/7f4e95a68dc076bea9b3a413d2b512eca6d004e5/qlora.py#L307-L327",
+    "platform": "NVIDIA GPU · CUDA",
+    "repo": "https://github.com/artidoro/qlora",
+    "setup": "# Start with CUDA-enabled PyTorch on a BF16-capable GPU.\npython -m pip install transformers peft accelerate bitsandbytes\npython - <<'PY'\nimport torch\nfrom peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training\nfrom transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig\nname = 'Qwen/Qwen2.5-0.5B'\nq = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type='nf4', bnb_4bit_use_double_quant=True, bnb_4bit_compute_dtype=torch.bfloat16)\nbase = AutoModelForCausalLM.from_pretrained(name, quantization_config=q, device_map={'': 0})\nbase = prepare_model_for_kbit_training(base)\ncfg = LoraConfig(r=4, lora_alpha=8, task_type='CAUSAL_LM', target_modules='all-linear')\nm = get_peft_model(base, cfg).train()\nx = AutoTokenizer.from_pretrained(name)('The blue boat crossed the lake.', return_tensors='pt').input_ids.cuda()\nopt = torch.optim.AdamW((p for p in m.parameters() if p.requires_grad), lr=1e-4)\nloss = m(input_ids=x, labels=x, use_cache=False).loss\nloss.backward()\nopt.step()\nm.save_pretrained('qwen-adapter')\nprint('Peak allocated MiB:', torch.cuda.max_memory_allocated() / 2**20)\nPY",
+    "sources": [
+      "https://arxiv.org/abs/2305.14314",
+      "https://huggingface.co/docs/peft/developer_guides/quantization",
+      "https://huggingface.co/Qwen/Qwen2.5-0.5B",
+      "https://huggingface.co/Qwen/Qwen2.5-0.5B/blob/main/config.json"
+    ],
+    "speed": "The authors report about 24 hours of fine-tuning on a single GPU for their best Guanaco experiment. This is task-specific training time. NF4 can reduce memory even when unpacking weights or moving optimizer pages makes steps slower.",
+    "use": "Fit a frozen 4-bit base plus trainable adapters"
+  },
+  {
+    "caveat": "The saved notebook output comes from Unsloth 2024.10.0. New installations and changed data lengths can give different results. Hosted GPU memory belongs to the remote machine. A phone used to open Colab only displays the notebook.",
+    "how": "The notebook loads a 4-bit base and trains rank-16 LoRA factors. Unsloth replaces selected attention and feed-forward paths with specialized kernels that combine operations and reuse buffers. This reduces temporary allocations and memory traffic. Gradient checkpointing discards selected intermediate values and recomputes them during backward. Accumulating four batches of two examples produces an eight-example update while limiting live activations.",
+    "memory": "The project lists 3.5 GB VRAM as an optimistic minimum for 3B QLoRA. Its Llama 3.2 3B notebook records 6.531 GiB peak reserved on a Tesla T4, using batch 2 and a 2,048-token limit. A 4 GB device may run out of memory at those settings.",
+    "name": "Unsloth",
+    "trace": "LoRA_MLP.backward checks whether it can write the input gradient into the original input buffer. The reuse path requires permission to overwrite the input, an unretained graph and execution outside compilation. Keeping the graph for a second backward pass disables that shortcut and can require extra copies of the gate activations.",
+    "code": "https://github.com/unslothai/unsloth/blob/39a7e2bd02be07452fd33c6286d4711bcc827fb3/unsloth/kernels/fast_lora.py#L1281-L1312",
+    "platform": "NVIDIA GPU · Colab example",
+    "repo": "https://github.com/unslothai/unsloth",
+    "setup": "1. Open the linked Llama 3.2 conversational notebook in Colab. Select a GPU runtime such as a T4.\n2. Run the dependency cells, then select unsloth/Llama-3.2-3B-Instruct with load_in_4bit=True. Check the model license before use.\n3. For less VRAM, try max_seq_length=512 and per_device_train_batch_size=1. Keep only short samples for this test.\n4. Run the adapter, data formatting and trainer cells. Set max_steps=5 for a smoke test before calling trainer.train().\n5. Inspect the peak memory cells. Run the local save_pretrained cells and download the llama_lora folder before the session ends.",
+    "sources": [
+      "https://unsloth.ai/docs/get-started/fine-tuning-for-beginners/unsloth-requirements",
+      "https://colab.research.google.com/github/unslothai/notebooks/blob/main/nb/Llama3.2_(1B_and_3B)-Conversational.ipynb",
+      "https://github.com/unslothai/notebooks/blob/main/nb/Llama3.2_(1B_and_3B)-Conversational.ipynb",
+      "https://github.com/unslothai/unsloth/blob/main/unsloth/kernels/fast_lora.py"
+    ],
+    "speed": "The saved T4 run took 446.5 seconds for 60 optimizer updates with four gradient accumulation steps, about 7.44 seconds per update. The README advertises 2× faster training for this notebook, but the saved output lacks a paired baseline.",
+    "use": "Start supervised fine-tuning in a notebook"
+  },
+  {
+    "caveat": "This example updates every parameter twice to trigger optimizer allocation. Compare with torch.optim.Adam in a fresh process on the same data. Long-context activations can dominate the savings. An 8-bit optimizer does not quantize the saved model weights.",
+    "how": "Adam keeps a moving average of gradients and squared gradients. The 8-bit optimizer groups values into blocks, scales them locally and stores compact codes. During the next update it reconstructs state for arithmetic and packs the result again. This cuts state traffic when that traffic is the bottleneck. By default tensors with fewer than 4,096 elements stay at higher precision, which limits the benefit for tiny adapters.",
+    "memory": "Calculated for Pythia-70M with FP32 weights and gradients on CUDA. Two ideal 8-bit moments add about 134 MiB versus 537 MiB in FP32. That puts these four arrays at about 672 MiB before scales, small tensors, activations and runtime. The Linux x86-64 project table lists SM60+ for the NVIDIA path. Match the CUDA wheel to the card.",
+    "name": "bitsandbytes",
+    "trace": "Optimizer2State.init_state allocates two byte arrays for eligible 8-bit tensors and two FP32 scales per 256 elements. A full block therefore needs 520 bytes for the two moments and their scales, before shared lookup tables and allocator overhead. Tensors below min_8bit_size still allocate both moments in FP32.",
+    "code": "https://github.com/bitsandbytes-foundation/bitsandbytes/blob/43bbf8bdef94f0120dba1a7180fd4baa9e077f04/bitsandbytes/optim/optimizer.py#L499-L536",
+    "platform": "NVIDIA GPU · PyTorch",
+    "repo": "https://github.com/bitsandbytes-foundation/bitsandbytes",
+    "setup": "# Use CUDA-enabled PyTorch in a clean environment.\npython -m pip install bitsandbytes transformers\npython - <<'PY'\nimport torch, bitsandbytes as bnb\nfrom transformers import AutoModelForCausalLM, AutoTokenizer\nname = 'EleutherAI/pythia-70m'\nm = AutoModelForCausalLM.from_pretrained(name).float().cuda().train()\nx = AutoTokenizer.from_pretrained(name)('A robin landed on the fence.', return_tensors='pt').input_ids.cuda()\nopt = bnb.optim.Adam8bit(m.parameters(), lr=1e-5)\nfor _ in range(2):\n    opt.zero_grad(set_to_none=True)\n    loss = m(input_ids=x, labels=x, use_cache=False).loss\n    loss.backward()\n    opt.step()\n    print(loss.item(), torch.cuda.max_memory_allocated() / 2**20, 'MiB')\nPY",
+    "sources": [
+      "https://huggingface.co/docs/bitsandbytes/optimizers",
+      "https://github.com/bitsandbytes-foundation/bitsandbytes/blob/0.50.0/README.md#accelerator-support",
+      "https://arxiv.org/abs/2110.02861",
+      "https://huggingface.co/EleutherAI/pythia-70m"
+    ],
+    "speed": "The optimizer guide claims 4× faster optimizer updates without specifying a matched end-to-end training run. If updates cost 10% of a step, even a 4× improvement there would only cut total step time by 7.5%, assuming all other work stays constant.",
+    "use": "Shrink Adam optimizer state for full training"
+  },
+  {
+    "caveat": "The example uses ordinary GaLoreAdamW. Expect a 256 × 8 first moment for a 256 × 128 weight. For the separate 7B recipe, follow the repository’s single-GPU instructions using galore_adamw8bit_per_layer. The experimental dependencies differ from current PyTorch stacks.",
+    "how": "GaLore periodically computes a basis from a gradient matrix using singular value decomposition. It projects the gradient into a lower-dimensional space, maintains Adam moments there, then maps the update back to the full weight shape. Refreshing the basis allows directions to change over time. Updating one layer at a time also frees gradients sooner. Both projection work and extra optimizer calls can slow a training step.",
+    "memory": "The paper reports about 22 GB for LLaMA 7B with 8-bit GaLore and a small token batch, within a 24 GB RTX 4090. Its 1B test used 5.63 GB at 256 tokens per batch. The full 7B convergence run used 64 A100s. Fitting a step on one GPU says little about the time needed to finish.",
+    "name": "GaLore",
+    "trace": "In AdamW.step, GaLoreProjector.project runs before zeros_like allocates the two Adam buffers, so both inherit the smaller gradient shape. After normalization, project_back restores the full update shape for the weight change. A lower rank reduces persistent state while restricting the directions available in each update.",
+    "code": "https://github.com/jiaweizzhao/GaLore/blob/2cc66f88cce189e505affbb91042a8e77f5bf4e9/galore_torch/adamw.py#L96-L135",
+    "platform": "PyTorch · CUDA for the published 8-bit run",
+    "repo": "https://github.com/jiaweizzhao/GaLore",
+    "setup": "# Test the core projection on one CPU matrix before a full training run.\npython -m pip install torch galore-torch\npython - <<'PY'\nimport torch\nfrom galore_torch import GaLoreAdamW\nlayer = torch.nn.Linear(128, 256, bias=False)\ngroup = dict(params=[layer.weight], rank=8, update_proj_gap=200, scale=0.25, proj_type='std')\nopt = GaLoreAdamW([group], lr=1e-3)\nlayer(torch.randn(4, 128)).square().mean().backward()\nopt.step()\nprint(layer.weight.shape, opt.state[layer.weight]['exp_avg'].shape)\nPY",
+    "sources": [
+      "https://arxiv.org/html/2403.03507v1",
+      "https://github.com/jiaweizzhao/GaLore/blob/master/galore_torch/galore_projector.py",
+      "https://github.com/jiaweizzhao/GaLore/blob/master/galore_torch/adamw.py"
+    ],
+    "speed": "Table 8 of the first paper version reports 1,019.63 training tokens/s for 8-bit GaLore and 1,205.31 for 8-bit Adam on LLaMA 1B with C4, using layer-wise updates. The table omits the GPU model, so these rates should stay within that comparison.",
+    "use": "Train all weights with smaller gradient histories"
+  }
+]

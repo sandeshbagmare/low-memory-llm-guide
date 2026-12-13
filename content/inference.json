@@ -1,0 +1,79 @@
+[
+  {
+    "name": "llama.cpp",
+    "repo": "https://github.com/ggml-org/llama.cpp",
+    "platform": "C/C++ · CPU, Android, Metal, CUDA, Vulkan",
+    "use": "Portable quantized inference",
+    "memory": "No universal minimum. The linked 135M Q4_K_M file is about 105 MB. Runtime, KV cache and OS memory are additional. A 7B Q4 file alone uses several GB.",
+    "speed": "The llama-bench CSV example (build 5163, CUDA, RTX 4080 and Ryzen 7 7800X3D) reports 7,285.68 prompt tokens/s for 512 tokens and 119.92 generated tokens/s for 128 tokens with Qwen2.5-7B-Instruct Q4_K_M. A phone running the setup below has different hardware and a smaller model.",
+    "how": "GGUF stores tensors, tokenizer and quantization metadata. ggml dispatches CPU SIMD or accelerator kernels. Quantized multiplication reduces weight bytes moved each token. Optional layer offload places layers on GPU, other layers on CPU. Memory mapping avoids some eager copies and KV caching reuses attention state. Context and offload flags control memory/performance tradeoffs.",
+    "setup": "# In Termux on Android, from your home directory\npkg update\npkg install git cmake clang make libandroid-spawn\ngit clone https://github.com/ggml-org/llama.cpp.git\ncd llama.cpp\ncmake -S . -B build -DCMAKE_BUILD_TYPE=Release\ncmake --build build -j 1 --target llama-cli llama-bench\n./build/bin/llama-cli -hf bartowski/SmolLM2-135M-Instruct-GGUF:Q4_K_M -ngl 0 -c 512 -n 64 -p 'Name three fruits.' -st\n./build/bin/llama-bench -hf bartowski/SmolLM2-135M-Instruct-GGUF:Q4_K_M -ngl 0 -p 256 -n 64 -t 1,2,4 -r 5",
+    "caveat": "Model formats and CLI change. GPU offload is not always faster on phones. CPU throughput depends on core type and thermal state. Verify model license.",
+    "sources": [
+      "https://github.com/ggml-org/llama.cpp",
+      "https://github.com/ggml-org/llama.cpp/blob/master/docs/android.md",
+      "https://github.com/ggml-org/llama.cpp/tree/master/tools/llama-bench",
+      "https://github.com/ggml-org/llama.cpp/blob/master/tools/quantize/README.md",
+      "https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF"
+    ],
+    "trace": "In load_tensors(), get_layer_buft_list() uses the requested GPU layer count to place the last layers across available accelerators. Earlier layers and the input stay on the CPU. Partial offload saves VRAM, but transferring intermediate results between devices can slow each decode step.",
+    "code": "https://github.com/ggml-org/llama.cpp/blob/06e5baa970fb29bde6baccad9439e6016b0af8e8/src/llama-model.cpp#L1952-L1979"
+  },
+  {
+    "name": "BitNet b1.58",
+    "repo": "https://github.com/microsoft/BitNet",
+    "platform": "C++ · CPU and selected GPU",
+    "use": "Inference for specially trained ternary-weight models",
+    "memory": "The BitNet b1.58 2B4T I2_S file is 1.19 GB (1.11 GiB). CPU inference needs no discrete GPU. Leave additional RAM for the OS, runtime buffers and KV cache. The project gives no universal RAM minimum.",
+    "speed": "The authors report 1.37–5.07× on an Apple M2 Ultra and 2.37–6.17× on an Intel i7-13700H versus llama.cpp FP16 across model sizes. Their 100B demonstration reached 5–7 tokens/s on one CPU. The M2 Ultra test machine had 64 GB of memory. These figures do not predict performance on a 4 GB phone.",
+    "how": "Training restricts the large linear layers to weights of −1, 0 or +1 after scaling. The I2_S layout packs the codes into two bits each. CPU kernels can add, subtract or skip activation contributions while reading fewer bytes per token. Embeddings and other tensors can still occupy more bits. The prebuilt GGUF avoids converting a full checkpoint on the host.",
+    "setup": "# Linux x86-64 or ARM64, Python 3.10, CMake 3.22+, Clang 18+\ngit clone --recursive https://github.com/microsoft/BitNet.git\ncd BitNet\npython3.10 -m venv .venv\n. .venv/bin/activate\npython -m pip install -r requirements.txt huggingface_hub\npython - <<'PY'\nfrom huggingface_hub import hf_hub_download\nhf_hub_download('microsoft/BitNet-b1.58-2B-4T-gguf', 'ggml-model-i2_s.gguf', local_dir='models/BitNet-b1.58-2B-4T')\nPY\npython setup_env.py --model-dir models/BitNet-b1.58-2B-4T --quant-type i2_s\npython run_inference.py -m models/BitNet-b1.58-2B-4T/ggml-model-i2_s.gguf -p 'The sun rose over' -c 512 -n 32",
+    "caveat": "Requires compatible BitNet weights and kernels. Results depend on ISA, build, thread count and context. No general RAM minimum is published.",
+    "sources": [
+      "https://github.com/microsoft/BitNet",
+      "https://arxiv.org/abs/2410.16144",
+      "https://arxiv.org/abs/2504.12285",
+      "https://huggingface.co/microsoft/BitNet-b1.58-2B-4T-gguf",
+      "https://github.com/microsoft/BitNet/blob/main/setup_env.py",
+      "https://github.com/microsoft/BitNet/blob/main/run_inference.py"
+    ],
+    "trace": "The AVX2 branch of ggml_vec_dot_i2_i8_s_1x1() loads 32 bytes containing 128 weight codes. Shifts and masks separate four groups of codes before vector instructions multiply and sum them against 8-bit activations. This saves weight bandwidth at the cost of unpacking work that depends on CPU instruction support.",
+    "code": "https://github.com/microsoft/BitNet/blob/0b341e582afbf9e1011f24744b554c96a3477eb5/src/ggml-bitnet-mad.cpp#L198-L248"
+  },
+  {
+    "name": "llama2.c",
+    "repo": "https://github.com/karpathy/llama2.c",
+    "platform": "C · CPU and optional CUDA",
+    "use": "Learn transformer inference and training",
+    "memory": "The TinyStories 15M checkpoint is 60.8 MB. The binary header gives six layers, 288 values per key or value and a 256-token window. The C implementation allocates 2 × 6 × 288 × 256 × 4 bytes, or 3.375 MiB, for its FP32 cache. Allow more RAM for other buffers, the tokenizer and OS. A CPU suffices.",
+    "speed": "Author reports about 110 generated tok/s on an M1 Air for stories15M. Single-device/model example, not generalizable.",
+    "how": "The implementation maps the checkpoint into memory, runs the attention and feed-forward loops in C and reads cached keys and values on each decode step. Its small model limits the weight traffic per token. The fixed context bounds the cache, even for a shorter generation.",
+    "setup": "# With Git, curl, Make and a C compiler installed\ngit clone https://github.com/karpathy/llama2.c.git\ncd llama2.c\ncurl -fLO https://huggingface.co/karpathy/tinyllamas/resolve/main/stories15M.bin\nmake run\n./run stories15M.bin -n 128",
+    "caveat": "The checkpoint specializes in short stories. Run the program from the repository directory so it can find tokenizer.bin.",
+    "sources": [
+      "https://github.com/karpathy/llama2.c",
+      "https://huggingface.co/karpathy/tinyllamas",
+      "https://github.com/karpathy/llama2.c/blob/master/run.c"
+    ],
+    "trace": "In forward(), each layer writes the new key and value directly into the cache at the current token position. Each attention head scores the query against all stored keys, then combines the corresponding values. Reusing projections saves arithmetic, but doubling the history roughly doubles the entries scanned at each step.",
+    "code": "https://github.com/karpathy/llama2.c/blob/350e04fe35433e6d2941dce5a1f53308f87058eb/run.c#L231-L318"
+  },
+  {
+    "name": "WebLLM",
+    "repo": "https://github.com/mlc-ai/web-llm",
+    "platform": "Browser · WebGPU",
+    "use": "Run language models locally in a browser",
+    "memory": "The project lists 359.69 MB of GPU memory for SmolLM2-135M-Instruct q0f16 with a 4,096-token context. This model requires WebGPU with shader-f16. Browser and OS allocations are extra.",
+    "speed": "WebLLM reached up to 85% of native Metal decode speed on an M3 Max in the project’s tests with 4-bit models, 64 prompt tokens and 128 generated tokens. The FP16 example below uses a different model.",
+    "how": "MLC compiles model-specific WebGPU shaders. Weights download to browser storage and execute locally, optionally through a worker. No remote inference server, but supported WebGPU, GPU memory and cache are required.",
+    "setup": "# In an empty directory, using Python 3 and a WebGPU browser\ncat > index.html <<'HTML'\n<!doctype html><meta charset=\"utf-8\"><title>WebLLM test</title>\n<pre id=\"output\">Loading the model…</pre>\n<script type=\"module\">\nconst out = document.getElementById('output');\ntry {\n  const { CreateMLCEngine } = await import('https://esm.run/@mlc-ai/web-llm');\n  const engine = await CreateMLCEngine('SmolLM2-135M-Instruct-q0f16-MLC', {\n    initProgressCallback: p => { out.textContent = p.text; }\n  });\n  const result = await engine.chat.completions.create({\n    messages: [{role: 'user', content: 'Say hello'}], max_tokens: 24\n  });\n  out.textContent = result.choices[0].message.content;\n} catch (error) { out.textContent = String(error); }\n</script>\nHTML\n# Open http://127.0.0.1:8000/ in your browser on this device.\npython3 -m http.server 8000 --bind 127.0.0.1",
+    "caveat": "The first load fetches JavaScript, model weights and WebAssembly. Localhost or HTTPS is required for WebGPU. If shader-f16 is unavailable, the q0f32 variant uses about 719 MB according to the project configuration.",
+    "sources": [
+      "https://github.com/mlc-ai/web-llm",
+      "https://github.com/mlc-ai/web-llm/blob/main/src/config.ts",
+      "https://blog.mlc.ai/2024/06/13/webllm-a-high-performance-in-browser-llm-inference-engine"
+    ],
+    "trace": "During prompt processing, forwardPrefill() calls getChunkedPrefillInputData() and runs embedAndForward() once per chunk. It checks that each chunk extended the KV cache and keeps the last chunk’s logits for sampling. Chunking limits the work in one GPU call while long prompts still grow the cache and require more calls.",
+    "code": "https://github.com/mlc-ai/web-llm/blob/1cb0d599d09b13b9af53cb2c5b30b26f83405773/src/llm_chat.ts#L1308-L1337"
+  }
+]

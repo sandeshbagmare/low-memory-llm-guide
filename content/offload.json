@@ -1,0 +1,89 @@
+[
+  {
+    "caveat": "Time the initial conversion separately from warm generation. A high disk read rate or a low VRAM peak alone says little about time to first answer. The 4 GB claim gives no minimum system RAM.",
+    "how": "The first load splits a checkpoint into layer files. During generation the runtime brings one layer into accelerator memory, computes its output and releases its weights. The next layer consumes those activations. Supported paths can prefetch weights during computation. Compression cuts the bytes crossing the slow link. Each new token must revisit every dense layer even when its earlier attention keys and values are cached.",
+    "memory": "The authors claim Llama 3 70B runs with 4 GB of GPU memory. At 16 bits the raw 70B weights total about 140 GB. Budget roughly 280 GB of storage if retaining both the checkpoint and the split layers. Host RAM, activations, cache and framework memory come on top. The example uses a smaller 7B model.",
+    "name": "AirLLM",
+    "trace": "AirLLM’s _pre_hook takes the current layer from a background worker or loads it immediately, moves it to the device and optionally queues the next layer. After computation, _post_hook replaces streamed tensors with storage-free placeholders on PyTorch’s meta device. If the worker falls behind, the next layer waits for the read to finish.",
+    "code": "https://github.com/lyogavin/airllm/blob/7a3bb2f0459830995f2c0e6237716e68c251ec6c/air_llm/airllm/airllm_base.py#L897-L928",
+    "platform": "CUDA · PyTorch · SSD",
+    "repo": "https://github.com/lyogavin/airllm",
+    "setup": "# Linux with CUDA-enabled PyTorch and free space for two model copies\npython -m pip install -U airllm\npython - <<'PY'\nfrom airllm import AutoModel\nm = AutoModel.from_pretrained('Qwen/Qwen2.5-7B-Instruct')\nturn = [{'role':'user','content':'Name a planet.'}]\nx = m.tokenizer.apply_chat_template(turn, add_generation_prompt=True, return_tensors='pt', return_dict=True).to(m.device)\ny = m.generate(**x, max_new_tokens=8, use_cache=True)\nprint(m.tokenizer.decode(y[0, x['input_ids'].shape[1]:], skip_special_tokens=True))\nPY",
+    "sources": [
+      "https://github.com/lyogavin/airllm/blob/main/README.md",
+      "https://huggingface.co/Qwen/Qwen2.5-7B-Instruct"
+    ],
+    "speed": "The authors report up to 3× faster inference with blockwise compression and a separate 10% gain from prefetching. They give no matched 70B token rate for the 4 GB claim. As a thought experiment, reading 140 GB per token at 7 GB/s alone takes 20 seconds without host caching.",
+    "use": "Stream weights one layer at a time"
+  },
+  {
+    "caveat": "Download the complete compatible repository, including activation data. Generic dense GGUF files lack the required predictor information. Lower the placement budget if allocation fails, and compare output quality on your task.",
+    "how": "A ReLU feed-forward network has many zero activations. The loader uses profiles to identify neurons that frequently fire and keeps these on the GPU. A small predictor selects other neurons to compute on the CPU as needed. The runtime merges the two outputs. Skipping inactive rows cuts both reads and arithmetic, while keeping weights in place limits PCIe transfers.",
+    "memory": "The example sets an 8 GB VRAM placement budget. The 7B GGUF alone occupies 15.15 GB on disk. If 8 GB of it sits on the GPU, roughly 7 GB of weight data remains for the host. Add activation files, cache, buffers and OS headroom. Neither number is a minimum.",
+    "name": "PowerInfer",
+    "trace": "In the hybrid CUDA path, llm_build_sparse_mul_mat uses ggml_mul_mat_idx for the CPU portion and ggml_mul_mat_idx_upscale to put GPU results back in their original row positions. The graph adds both outputs before the next operation. The split saves GPU space at the cost of coordinating and merging two computations.",
+    "code": "https://github.com/Tiiny-AI/PowerInfer/blob/8bd56d69906c9d2dba4d3bf6899763401e01a9a4/llama.cpp#L4546-L4597",
+    "platform": "CPU + NVIDIA GPU · CMake",
+    "repo": "https://github.com/Tiiny-AI/PowerInfer",
+    "setup": "# Linux with CUDA toolkit, CMake 3.17+, and the Hugging Face hf CLI\ngit clone --recursive https://github.com/Tiiny-AI/PowerInfer.git\ncd PowerInfer\npython -m pip install -r requirements.txt\ncmake -S . -B build -DLLAMA_CUBLAS=ON -DCMAKE_BUILD_TYPE=Release\ncmake --build build --config Release\nhf download Tiiny/ReluLLaMA-7B-PowerInfer-GGUF --local-dir ReluLLaMA-7B\n./build/bin/main -m ReluLLaMA-7B/llama-7b-relu.powerinfer.gguf -n 128 -t 8 -p 'Once upon a time' --vram-budget 8",
+    "sources": [
+      "https://github.com/Tiiny-AI/PowerInfer/blob/main/README.md",
+      "https://arxiv.org/abs/2312.12456",
+      "https://huggingface.co/Tiiny/ReluLLaMA-7B-PowerInfer-GGUF/tree/main"
+    ],
+    "speed": "The project reports 13.20 tokens/s on average and 29.08 at peak across its RTX 4090 evaluation. In a separate comparison with 64-token inputs on a 24 GB RTX 4090, FP16 ReLU Falcon 40B reached up to 11× the speed of the tested llama.cpp version. This comparison predates current kernels.",
+    "use": "Split sparse feed-forward work between CPU and GPU"
+  },
+  {
+    "name": "KTransformers",
+    "trace": "The generate_gpu_experts_masks function flattens expert activation counts across layers and uses torch.topk to pick the busiest experts under one GPU budget. It reshapes the result into a placement mask, so different layers can receive different numbers of GPU slots. A shift in the prompt mix can make an older mask favor the wrong experts.",
+    "code": "https://github.com/kvcache-ai/ktransformers/blob/48c983a37f7896a4f1956c0f6a2bc5963b32232f/kt-kernel/python/experts_base.py#L162-L213",
+    "repo": "https://github.com/kvcache-ai/ktransformers",
+    "platform": "Linux · CPU/GPU · NUMA-aware",
+    "use": "Serve MoE models with CPU-resident experts and GPU acceleration",
+    "memory": "The Qwen3-30B-A3B BF16 example uses a 24 GB RTX 4090 and two Xeon Gold 6454S processors with 64 physical cores across two NUMA nodes. The 30B weights alone require roughly 60 GB across memory tiers before duplication, cache and scratch buffers. The CPU backend here requires AVX-512 and BF16 support.",
+    "speed": "In a separate DeepSeek-R1-0528 FP8 test the team reports 87.58 output tokens/s with eight concurrent requests on eight L20 GPUs and a Xeon Gold 6454S. The 227.85 total tokens/s figure includes other tokens. Neither predicts single-user Qwen speed on one 4090.",
+    "how": "The router selects a few feed-forward experts per token. Keeping frequent experts on the GPU lets more calls finish there while CPU kernels evaluate the rest in host memory. Thread pools aligned to NUMA nodes reduce remote RAM traffic. Dynamic placement follows changing traffic. Long prefill batches can use GPU layerwise processing when the larger matrix operations justify the transfer.",
+    "setup": "# Linux, CUDA, AVX-512 and BF16 support. Inspect topology first.\nlscpu\npython -m pip install kt-kernel sglang-kt huggingface-hub\nhf download Qwen/Qwen3-30B-A3B --local-dir ./qwen-moe\npython -m sglang.launch_server --host 127.0.0.1 --port 30000 --model ./qwen-moe --kt-weight-path ./qwen-moe --kt-cpuinfer 64 --kt-threadpool-count 2 --kt-num-gpu-experts 32 --kt-method BF16 --attention-backend flashinfer --mem-fraction-static 0.80 --chunked-prefill-size 16384 --max-running-requests 4 --served-model-name Qwen3 --enable-mixed-chunk --tensor-parallel-size 1 --disable-shared-experts-fusion --kt-gpu-prefill-token-threshold 4096 --kt-enable-dynamic-expert-update\n# From a second shell after the server is ready\ncurl http://127.0.0.1:30000/v1/models",
+    "caveat": "Adjust the 64 CPU workers and two thread pools to match physical cores and NUMA nodes. Reduce the GPU expert count if cache allocation fails. The model still needs storage for every expert even when only a few contribute to each token.",
+    "sources": [
+      "https://github.com/kvcache-ai/ktransformers",
+      "https://github.com/kvcache-ai/ktransformers/blob/main/kt-kernel/README.md"
+    ]
+  },
+  {
+    "name": "FlexLLMGen (FlexGen)",
+    "trace": "In generation_loop_overlap_multi_batch, the layer loop surrounds the microbatch loop, so all microbatches use the current layer before the next one runs. While computing one microbatch, the schedule requests the next layer’s weights and the next microbatch’s cache. Each iteration ends in sync, so transfers that outlast computation still delay progress.",
+    "code": "https://github.com/FMInference/FlexLLMGen/blob/004ffef82b46e8dc8685c55d0cdda650bdaf1269/flexllmgen/flex_opt.py#L1034-L1059",
+    "repo": "https://github.com/FMInference/FlexLLMGen",
+    "platform": "Linux · CUDA GPU, CPU RAM and SSD",
+    "use": "Batch offline generation across GPU, CPU and disk tiers",
+    "memory": "The README suggests about 90 GB CPU memory for its OPT-30B completion recipe. The benchmark used a 16 GB NVIDIA T4, 208 GB system RAM and 1.5 TB SSD. Host capacity matters as much as VRAM for this design.",
+    "speed": "With 512 prompt and 32 output tokens, OPT-175B reached 0.69 tokens/s with disk offload at batch 256 and 1.12 tokens/s with compression and CPU offload at batch 144 on that T4 machine. These aggregate rates include prompt time. Placement and batch changed alongside compression.",
+    "how": "A placement policy assigns weights, KV cache and hidden states to GPU, CPU or disk. Each pair in the six percentages sets GPU and CPU shares, with the balance on disk. The example keeps weights on the CPU and both cache and hidden states on GPU. A layer can serve multiple microbatches before eviction. This spreads one transfer over many prompts. Optional 4-bit compression reduces the bytes moved per layer.",
+    "setup": "# Linux with a working CUDA installation in a fresh environment\npython -m pip install flexllmgen\n# Start with an in-memory benchmark\npython -m flexllmgen.flex_opt --model facebook/opt-1.3b\n# If the host has enough RAM, move the 30B weights to CPU memory\npython -m flexllmgen.apps.completion --model facebook/opt-30b --percent 0 100 100 0 100 0",
+    "caveat": "This research code targets offline batch jobs. Pin compatible dependencies in isolation. Its historical OPT benchmarks are a poor guide to interactive chat latency.",
+    "sources": [
+      "https://github.com/FMInference/FlexLLMGen",
+      "https://arxiv.org/abs/2303.06865"
+    ]
+  },
+  {
+    "name": "DeepSpeed ZeRO-Inference",
+    "trace": "Inside fetch_sub_module, the coordinator walks the expected parameter order and batches requests for missing weights. The smaller of the prefetch bucket and remaining parameter budget sets its target, and a separate routine handles NVMe reads. A larger bucket can hide transfer time but leaves less device memory for active sequences.",
+    "code": "https://github.com/deepspeedai/DeepSpeed/blob/7d60fa7a59473d6324e2bdc57415bf527f94a9c2/deepspeed/runtime/zero/partitioned_param_coordinator.py#L471-L508",
+    "repo": "https://github.com/deepspeedai/DeepSpeed",
+    "platform": "Linux · CUDA GPU with host RAM/NVMe",
+    "use": "Stream weights from host or NVMe for GPU-limited inference",
+    "memory": "The published test used a 48 GB RTX A6000, 252 GB host RAM and a 2 TB NVMe drive rated at 5.6 GB/s. A smaller 13B example needs about 26 GB of raw 16-bit weights or 6.5 GB at 4 bits before scales, buffers, activations and KV cache. Neither estimate sets a minimum VRAM requirement.",
+    "speed": "In the A6000 study, OPT-175B with 4-bit weights, CPU weight and KV offload and batch 24 reached 2.26 generated tokens/s across the batch. Llama 2 70B reached 24.05 tokens/s at batch 96 with CPU weight offload and 4-bit weights while keeping the KV cache on GPU. Both used 512 prompt and 32 output tokens. Each result came from a batch-size sweep.",
+    "how": "When the model exceeds VRAM, ZeRO-Inference brings layers to the GPU from CPU memory or NVMe as they execute. Overlapping the next transfer with current computation can hide some latency. A larger batch reuses the same weights across sequences. Moving the KV cache to RAM can free space for more sequences but increases traffic, which can reduce throughput for bandwidth-bound models.",
+    "setup": "# Linux, CUDA and compatible PyTorch in an isolated environment\ngit clone --depth 1 https://github.com/deepspeedai/DeepSpeedExamples.git\ncd DeepSpeedExamples/inference/huggingface/zero_inference\npython -m pip install -r requirements.txt\npython run_model.py --help\ndeepspeed --num_gpus 1 run_model.py --model facebook/opt-13b --batch-size 16 --prompt-len 512 --gen-len 32 --cpu-offload --kv-offload --quant-bits 4",
+    "caveat": "The example requires a project-specific Transformers fork for KV offload. Review the requirements file before installing in a fresh environment. This is a throughput test. Time one request separately before choosing it for chat.",
+    "sources": [
+      "https://github.com/deepspeedai/DeepSpeedExamples/tree/master/inference/huggingface/zero_inference",
+      "https://www.deepspeed.ai/2022/09/09/zero-inference.html",
+      "https://arxiv.org/abs/2207.00032"
+    ]
+  }
+]

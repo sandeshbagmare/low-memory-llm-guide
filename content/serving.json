@@ -1,0 +1,148 @@
+[
+  {
+    "caveat": "Build and export on a separate development machine. Match the model format to the delegate and the installed runtime version. Check sustained performance once the phone has warmed up.",
+    "how": "Export a PyTorch model to a .pte program. The XNNPACK delegate hands compatible matrix multiplications to Arm KleidiAI kernels. The Llama 3.2 recipe stores groups of 4-bit weights with BF16 scales and quantizes activations to 8 bits. Fewer bytes travel from RAM to each CPU core. Some layers retain 8-bit weights for accuracy.",
+    "memory": "The SpinQuant Llama 3.2 1B file measured 1.1 GiB. Peak resident memory reached 1.9 GiB with a 2,048-token limit, versus 3.1 GiB for BF16. Android and other apps need additional space. The CPU path needs no discrete GPU.",
+    "name": "ExecuTorch",
+    "platform": "Android · Arm CPU",
+    "repo": "https://github.com/pytorch/executorch",
+    "code": "https://github.com/pytorch/executorch/blob/5c1e0df609ffae5c6373f5fbbebb28de1ddb6efd/backends/xnnpack/operators/op_linear.py#L27-L105",
+    "trace": "At export, LinearVisitor.define_node reads quantization parameters for each input and weight, then emits an XNNFullyConnected node. It also passes along any fused activation limits. A compatible kernel can clamp the result as it writes it, saving a separate pass over the output. The saving depends on which operations the exporter can fuse.",
+    "setup": "1. Clone https://github.com/meta-pytorch/executorch-examples on a development machine.\n2. Follow the linked XNNPACK recipe to export a supported model and obtain the matching tokenizer. Copy both files to your phone.\n3. Open llm/android/LlamaDemo in Android Studio. Keep the bundled Maven dependency and run the app on your connected phone.\n4. In Settings, select the model type, .pte file and tokenizer. Load the model and send a short prompt.",
+    "sources": [
+      "https://pytorch.org/blog/unleashing-ai-mobile/",
+      "https://docs.pytorch.org/executorch/stable/llm/run-on-android.html",
+      "https://github.com/meta-pytorch/executorch-examples/blob/main/llm/android/LlamaDemo/docs/delegates/xnnpack_README.md"
+    ],
+    "speed": "Arm reports over 350 prompt tokens/s and over 40 generated tokens/s for quantized Llama 3.2 1B on a Galaxy S24+. The speed test used six CPU cores, one warm-up run, a 64-token prompt and sequence length 128.",
+    "use": "Embed a model in an Android app"
+  },
+  {
+    "caveat": "Check GPU driver support before installing. A model compiled for another backend may need recompilation. The Orange Pi recipe uses a separate board-specific build.",
+    "how": "MLC converts model weights and uses Apache TVM to choose layouts and compile loops for a target GPU. The q4f16_1 format pairs packed 4-bit weights with half-precision computation. Combining adjacent operators saves writes to temporary buffers. Kernel schedules control how threads divide the work and reuse data. The Mali port targets OpenCL.",
+    "memory": "The quick start recommends at least 6 GB of free VRAM for Llama 3 8B q4f16_1. This example exceeds a 4 GB budget. Conversion and compilation may require more host RAM than serving the finished model.",
+    "name": "MLC LLM",
+    "platform": "Desktop and embedded GPUs · TVM",
+    "repo": "https://github.com/mlc-ai/mlc-llm",
+    "code": "https://github.com/mlc-ai/mlc-llm/blob/f84d991c7da97a210af740e670f451b01662f5e1/python/mlc_llm/quantization/group_quantization.py#L237-L308",
+    "trace": "GroupQuantize._quantize computes a scale from the largest absolute weight in each group. It divides by the scale, shifts, rounds and clips the values, then packs multiple codes into each storage word. Smaller groups can keep an outlier from reducing precision across a whole row, but require more scales per matrix.",
+    "setup": "# Desktop with a compatible GPU. Install Conda first.\nconda create -n mlc-guide python=3.11 -y\nconda activate mlc-guide\n# Run the matching wheel commands from the linked install selector.\npython -c 'import mlc_llm; print(mlc_llm.__file__)'\nmlc_llm chat HF://mlc-ai/Llama-3-8B-Instruct-q4f16_1-MLC",
+    "sources": [
+      "https://llm.mlc.ai/docs/install/mlc_llm.html",
+      "https://llm.mlc.ai/docs/get_started/quick_start.html",
+      "https://blog.mlc.ai/2024/04/20/GPU-Accelerated-LLM-on-Orange-Pi"
+    ],
+    "speed": "The MLC team reports 2.3 tokens/s for Llama 3 8B and 5 tokens/s for RedPajama 3B on an Orange Pi 5 with Mali-G610. Llama 2 13B reached 1.5 tokens/s on a separate 16 GB Orange Pi 5+. The post omits prompt length and timing details.",
+    "use": "Compile inference kernels for a particular GPU"
+  },
+  {
+    "caveat": "Phi-3 Mini is not a safe 4 GB phone assumption. Keep context short, use the CPU graph, and allow memory for Android.",
+    "how": "The GenAI API handles token generation and KV-cache management around ONNX graphs. Provider-specific model exports can use 4-bit block-quantized weights. Smaller weights cut storage and memory traffic, while graph optimizations and CPU/GPU kernels perform inference. The ONNX model directory must match the execution provider.",
+    "memory": "Phi-3 Mini has about 3.8 billion parameters, so ideal 4-bit weights alone are about 1.9 GB decimal before scales, unquantized tensors, cache and runtime. Microsoft lists 4 GB combined RAM for one Windows DirectML setup. A reply in the model discussion describes peak memory as “2.7G” without specifying units.",
+    "name": "ONNX Runtime GenAI",
+    "platform": "CPU, CUDA, DirectML",
+    "repo": "https://github.com/microsoft/onnxruntime-genai",
+    "code": "https://github.com/microsoft/onnxruntime-genai/blob/13c2f68d48ef6df293a54e16dee0622545dbfdd5/src/models/io/quantized_kv_cache.cpp#L10-L37",
+    "trace": "ComputeQuantizedKvCacheHeadSize budgets one 32-bit scale alongside each packed key or value vector. For a 128-element key at 4 bits, that means 16 data words plus one scale, or 68 bytes versus 256 bytes in FP16. This optional cache format requires a compatible kernel. Using INT4 model weights alone leaves the cache format undecided.",
+    "setup": "python -m pip install onnxruntime-genai huggingface_hub\nhf download microsoft/Phi-3-mini-4k-instruct-onnx --include \"cpu_and_mobile/cpu-int4-rtn-block-32-acc-level-4/*\" --local-dir .\n# Get model-qa.py and common.py from the matching release examples/python directory\npython model-qa.py -m cpu_and_mobile/cpu-int4-rtn-block-32-acc-level-4 -e cpu",
+    "sources": [
+      "https://github.com/microsoft/onnxruntime-genai/blob/main/examples/python/phi-3-tutorial.md",
+      "https://huggingface.co/microsoft/Phi-3-mini-4k-instruct-onnx",
+      "https://huggingface.co/microsoft/Phi-3-mini-4k-instruct-onnx/discussions/2"
+    ],
+    "speed": "An April 2024 model discussion reports 8.6 prompt tokens/s and 6.2 generated tokens/s on a Galaxy S21 CPU using the Phi-3 Mini INT4 graph below. Prompt length was unspecified. The model card records a separate A100 80 GB test. At batch 1 over the first 256 output tokens, 218.43 tokens/s with a 16-token prompt fell to 115.44 with a 4,096-token prompt.",
+    "use": "Run supported ONNX language models"
+  },
+  {
+    "caveat": "Eager mode avoids reserving memory for CUDA graphs and can increase per-token latency. Test higher concurrency only once the short request fits.",
+    "how": "PagedAttention splits KV cache into on-demand blocks, reducing fragmentation. Continuous batching schedules new requests as others finish. Fused kernels and quantization can improve device utilization. These techniques mainly improve aggregate throughput under concurrency.",
+    "memory": "The NVIDIA path requires compute capability 7.5 or later. Qwen2.5 0.5B FP16 weights occupy about 1 GB, with additional space for the CUDA context, workspace and cache. Start with short context and low concurrency.",
+    "name": "vLLM",
+    "platform": "Linux GPU server · NVIDIA CUDA",
+    "repo": "https://github.com/vllm-project/vllm",
+    "code": "https://github.com/vllm-project/vllm/blob/267e91ff61835844f255723c0b0d01224fd941df/vllm/v1/core/kv_cache_manager.py#L607-L679",
+    "trace": "KVCacheManager.allocate_slots counts the new tokens and any speculative lookahead, releases blocks that attention can safely skip, then checks the free pool. It can return without allocating if the request would consume capacity reserved for other sequences. A longer draft can therefore increase the wait for a slot even when it reduces target-model passes.",
+    "setup": "uv venv --python 3.12 --seed\n. .venv/bin/activate\nuv pip install vllm --torch-backend=auto\nvllm serve Qwen/Qwen2.5-0.5B-Instruct --host 127.0.0.1 --max-model-len 1024 --max-num-seqs 2 --enforce-eager --dtype half",
+    "sources": [
+      "https://github.com/vllm-project/vllm",
+      "https://docs.vllm.ai/en/stable/getting_started/quickstart/",
+      "https://docs.vllm.ai/en/stable/getting_started/installation/gpu/",
+      "https://arxiv.org/abs/2309.06180"
+    ],
+    "speed": "The PagedAttention paper reports 2–4× throughput over tested FasterTransformer and Orca configurations at similar latency. This measures multi-request throughput. Individual users may see a smaller change in generation speed.",
+    "use": "Serve concurrent requests efficiently"
+  },
+  {
+    "caveat": "Requires server hardware and compatible kernels for intended backend. Prefix reuse requires identical token prefix and resident cache.",
+    "how": "RadixAttention stores reusable key and value blocks in a tree indexed by token sequences. When a request shares the first 900 tokens of a 1,000-token prompt with a cached request, the runtime can reuse those blocks and process only the remaining suffix. This can shorten time to first token. Generating the response still requires decoding. Cached blocks compete with active requests for VRAM.",
+    "memory": "No fixed RAM or VRAM minimum exists independent of model, context and concurrency. Budget weights, KV cache and runtime. A 0.5B FP16 model has around 1 GB raw weights before overhead.",
+    "name": "SGLang",
+    "platform": "Linux GPU server · accelerator support varies",
+    "repo": "https://github.com/sgl-project/sglang",
+    "code": "https://github.com/sgl-project/sglang/blob/91375a40bad297c9d15158ff90e2659456a401df/python/sglang/srt/mem_cache/radix_cache.py#L741-L780",
+    "trace": "RadixCache._match_prefix_helper walks the prompt through the cache tree in page-sized units. If a new prompt matches only part of a branch, _split_node separates the shared token prefix and its cache indices from the remaining suffix. A change near the start of the prompt can eliminate most of this reuse, even if the rest of the text is identical.",
+    "setup": "# Linux with NVIDIA driver, Docker and NVIDIA Container Toolkit\ndocker run --rm -it --gpus all --shm-size 4g -p 127.0.0.1:30000:30000 lmsysorg/sglang:latest bash\n# Inside the container\nsglang serve --model-path Qwen/Qwen2.5-0.5B-Instruct --host 0.0.0.0 --port 30000 --context-length 1024 --max-running-requests 2 --disable-cuda-graph",
+    "sources": [
+      "https://docs.sglang.io/docs/get-started/install",
+      "https://arxiv.org/abs/2312.07104"
+    ],
+    "speed": "The SGLang paper reports up to 6.4× throughput for selected structured-generation workloads. Repeat the same request with and without a shared prefix and compare time to first token and generated tokens per second.",
+    "use": "Serve chat, structured output and agent workloads"
+  },
+  {
+    "caveat": "Choose a GPU from the supported hardware list and verify precision support. The quick start uses the PyTorch backend. Prebuilt TensorRT engines have separate compatibility requirements.",
+    "how": "In-flight batching fills slots as requests finish, allowing the GPU to process several requests together. Fused kernels avoid writing intermediate values to device memory. CUDA graphs can replay a sequence of operations with fewer launches from the CPU. Paged KV storage lets the server give new cache blocks to longer sequences as they grow.",
+    "memory": "TinyLlama 1.1B FP16 raw weights need about 2.2 GB before KV cache, workspace and runtime. Quantization lowers weights but does not remove cache costs. No 4 GB GPU guarantee.",
+    "name": "TensorRT-LLM",
+    "platform": "Linux NVIDIA GPU · CUDA",
+    "repo": "https://github.com/NVIDIA/TensorRT-LLM",
+    "code": "https://github.com/NVIDIA/TensorRT-LLM/blob/e124355293e0506a322285b1b9e385caf92c717b/cpp/tensorrt_llm/batch_manager/capacityScheduler.cpp#L560-L636",
+    "trace": "MaxUtilizationScheduler checks whether a first prompt chunk can reuse existing cache blocks. If a request cannot fit, the scheduler can pause another active request and count its blocks as available when it retries. This can keep the batch busy at the cost of a longer pause between tokens for one user.",
+    "setup": "# Linux with Docker, NVIDIA Container Toolkit and a matching driver\n# Confirm the compatible image tag in the installation guide.\ndocker run --rm -it --gpus all --shm-size 4g nvcr.io/nvidia/tensorrt-llm/release:1.4.0rc6\n# Inside the container\ntrtllm-serve TinyLlama/TinyLlama-1.1B-Chat-v1.0",
+    "sources": [
+      "https://nvidia.github.io/TensorRT-LLM/installation/installation-guide.html",
+      "https://nvidia.github.io/TensorRT-LLM/quick-start-guide.html",
+      "https://nvidia.github.io/TensorRT-LLM/supported-hardware.html",
+      "https://nvidia.github.io/TensorRT-LLM/performance/perf-overview.html"
+    ],
+    "speed": "One NVIDIA sample shows 94,023 total tokens/s including prompts, 5,531 aggregate output tokens/s and 2.06 output tokens/s per user. The reciprocal of mean time per output token gives 5.47 tokens/s once decoding starts. Average time to first token was 52.7 seconds. These figures illustrate different metrics from one run and do not predict TinyLlama performance.",
+    "use": "Optimize models for NVIDIA GPU inference"
+  },
+  {
+    "caveat": "Supported architecture and conversion are required. Quantization alone does not promise speedup.",
+    "how": "Conversion packs supported linear layers into the format expected by the runtime. With INT8 quantization, matrix rows use separate scales. At runtime the library picks a kernel for the available CPU instruction set. Fused operations reduce intermediate writes. When several inputs arrive together, grouping similar lengths and removing padding reduces wasted computation.",
+    "memory": "GPT-2 small has about 124 million parameters. Packing every weight to 8 bits would take approximately 124 MB. Embeddings and other tensors can retain higher precision. Reserve additional memory for the cache, activations and runtime. The CPU example requires no GPU. Conversion can need a larger host than inference.",
+    "name": "CTranslate2",
+    "platform": "Linux, Windows, macOS · CPU and supported GPUs",
+    "repo": "https://github.com/OpenNMT/CTranslate2",
+    "code": "https://github.com/OpenNMT/CTranslate2/blob/1aa0a5e6936f470184e71f87d0e223b3c53eb4d8/src/ops/quantize.cc#L21-L44",
+    "trace": "The INT8 branch of Quantize::operator() treats the last tensor dimension as the row width and allocates one scale per row. It dispatches the quantization kernel by device and input type. A large value in one row then affects rounding in that row alone, with the extra cost of storing and reading each scale.",
+    "setup": "python -m pip install torch ctranslate2 transformers\nct2-transformers-converter --model gpt2 --output_dir gpt2_ct2 --quantization int8\npython - <<'PY'\nimport ctranslate2, transformers\ng = ctranslate2.Generator('gpt2_ct2', device='cpu', compute_type='int8')\nt = transformers.AutoTokenizer.from_pretrained('gpt2')\nstart = t.convert_ids_to_tokens(t.encode('It is'))\nr = g.generate_batch([start], max_length=30, sampling_topk=10)\nprint(t.decode(r[0].sequences_ids[0]))\nPY",
+    "sources": [
+      "https://github.com/OpenNMT/CTranslate2",
+      "https://opennmt.net/CTranslate2/guides/transformers.html",
+      "https://opennmt.net/CTranslate2/quantization.html"
+    ],
+    "speed": "CTranslate2 3.6.0 measured 696.1 target tokens/s and 516 MB peak memory with INT8 on four Xeon Platinum 8275CL threads on EC2 c5.2xlarge. The Transformers 4.26.1 baseline recorded 147.3 tokens/s and 2,332 MB. This was English-to-German OPUS-MT translation on newstest2014. The GPT-2 example uses a different workload.",
+    "use": "Run converted models efficiently across CPU and GPU"
+  },
+  {
+    "caveat": "Pythia-70M is a base model for text completion. Short, imperfect continuations are expected. To compare checkpoints, use the same prompt, output count, dtype and CPU thread count.",
+    "how": "The tokenizer maps the prompt to IDs. A forward pass produces scores for the token following each position and caches attention keys and values. Greedy generation picks the highest final score and feeds just that new token back through the model with the cache. This avoids recomputing the old projections, though each step still reads the cached states. Disabling sampling makes this a repeatable baseline for comparing lower precision.",
+    "memory": "Pythia-70M has 70,426,624 parameters. FP32 weights occupy 268.7 MiB. At 512 tokens, six layers of 512-wide keys and values add 12 MiB in FP32. Allow more space for Python, PyTorch, activations and the OS. No GPU is required.",
+    "name": "Hugging Face Transformers",
+    "platform": "Linux, Windows, macOS · CPU and supported accelerators",
+    "repo": "https://github.com/huggingface/transformers",
+    "code": "https://github.com/huggingface/transformers/blob/70d0fc7446415764ff5161cdc45bfe3d8a7995a2/src/transformers/cache_utils.py#L113-L147",
+    "trace": "DynamicLayer.update creates empty key and value tensors on first use, then calls torch.cat to append new states along the sequence dimension. This avoids reserving the maximum context up front. Each concatenation copies the accumulated states into a larger tensor, so longer conversations increase both memory traffic and temporary storage.",
+    "setup": "python -m pip install torch transformers\npython -c \"from transformers import pipeline; print(pipeline('text-generation',model='EleutherAI/pythia-70m',device=-1,dtype='float32')('The city was',max_new_tokens=32,do_sample=False))\"",
+    "sources": [
+      "https://github.com/huggingface/transformers",
+      "https://huggingface.co/EleutherAI/pythia-70m",
+      "https://huggingface.co/EleutherAI/pythia-70m/blob/main/config.json",
+      "https://huggingface.co/docs/transformers/main/en/kv_cache"
+    ],
+    "speed": "No generic speed applies. Warm up, measure prefill and generation independently, and record device, model revision, dtype, context and batch.",
+    "use": "Run broad model selection and establish a baseline"
+  }
+]
