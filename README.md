@@ -6,6 +6,7 @@ A source-linked, responsive field guide to running and serving language models u
 
 - [Open the field guide](https://sandeshbagmare.github.io/low-memory-llm-guide/)
 - [Run Qwen 35B on a 48 GB M5 MacBook Pro](MACBOOK-M5-48GB.md) · [Web version](https://sandeshbagmare.github.io/low-memory-llm-guide/macbook-m5-48gb.html)
+- [Can Qwen4 reach 200 tokens per second?](QWEN4-SPEED.md) · [Web version](https://sandeshbagmare.github.io/low-memory-llm-guide/qwen4-speed.html)
 - [Browse all 29 project profiles](https://sandeshbagmare.github.io/low-memory-llm-guide/catalog.html)
 - [Read the AI-agent index](https://sandeshbagmare.github.io/low-memory-llm-guide/llms.txt)
 
@@ -30,6 +31,7 @@ The Mac article has a separate Markdown source. To regenerate its HTML and check
 
     python3 -m pip install Markdown==3.9
     python3 scripts/build_mac.py
+    python3 scripts/build_qwen4_speed.py
     python3 -m unittest discover -s tests
 
 Visit http://127.0.0.1:8000/ in a browser. The article and catalog also work offline. [Download all profiles as JSON](https://sandeshbagmare.github.io/low-memory-llm-guide/catalog.json) for reuse. Each record includes a source-code walkthrough tied to a specific commit.

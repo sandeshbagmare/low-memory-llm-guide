@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en-US"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Can Qwen4 reach 200 tokens per second? | Inference speed</title>
+<meta name="description" content="Source-linked Qwen4 speed evidence: base Macs, M5 Max, MTP, DFlash2, GPU alternatives and post-fine-tuning benchmarks."><meta name="theme-color" content="#103e32">
+<link rel="canonical" href="https://sandeshbagmare.github.io/low-memory-llm-guide/qwen4-speed.html"><link rel="alternate" type="text/markdown" href="QWEN4-SPEED.md">
+<meta property="og:title" content="Can Qwen4 reach 200 tokens per second?"><meta property="og:description" content="Source-linked Qwen4 speed evidence: base Macs, M5 Max, MTP, DFlash2, GPU alternatives and post-fine-tuning benchmarks.">
+<meta property="og:type" content="article"><meta property="og:url" content="https://sandeshbagmare.github.io/low-memory-llm-guide/qwen4-speed.html"><meta name="twitter:card" content="summary">
+<link rel="preload" href="assets/newsreader.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="icon" href="assets/favicon.svg"><link rel="stylesheet" href="style.css">
+<link rel="sitemap" type="application/xml" href="sitemap.xml">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "Can Qwen4 reach 200 tokens per second?", "description": "Source-linked Qwen4 speed evidence: base Macs, M5 Max, MTP, DFlash2, GPU alternatives and post-fine-tuning benchmarks.", "datePublished": "2026-12-20", "dateModified": "2026-12-20", "author": {"@type": "Person", "name": "Sandesh Bagmare"}, "mainEntityOfPage": "https://sandeshbagmare.github.io/low-memory-llm-guide/qwen4-speed.html"}</script><script defer src="guide.js"></script>
+</head><body class="mac speed"><a class="skip" href="#main">Skip to content</a>
+<header class="mast"><div class="mastin"><a class="brand" href="index.html"><img alt="" src="assets/favicon.svg">Field Notes</a><nav aria-label="Primary"><a href="index.html#fit">Calculator</a><a href="catalog.html">Catalog</a><a class="wide" href="https://github.com/sandeshbagmare/low-memory-llm-guide">GitHub</a></nav></div></header>
+<div class="layout"><aside class="rail"><div class="desktop"><b>Qwen4 speed guide</b><nav aria-label="Article contents"><a href="#start-with-the-evidence">Start with the evidence</a><a href="#how-speculative-decoding-helps">How speculative decoding helps</a><a href="#which-runtime-should-you-test">Which runtime should you test?</a><a href="#ranked-experiments-for-your-mac">Ranked experiments for your Mac</a><a href="#what-changes-after-fine-tuning">What changes after fine-tuning?</a><a href="#a-repeatable-measurement-protocol">A repeatable measurement protocol</a><a href="#instructions-for-another-agent">Instructions for another agent</a><a href="#choose-the-route-that-fits-the-requirement">Choose the route that fits the requirement</a><a href="#sources-and-limits">Sources and limits</a><a href="https://github.com/sandeshbagmare/low-memory-llm-guide/blob/main/QWEN4-SPEED.md">Markdown on GitHub</a></nav></div>
+<details class="mobile"><summary>Qwen4 speed guide</summary><nav aria-label="Article contents"><a href="#start-with-the-evidence">Start with the evidence</a><a href="#how-speculative-decoding-helps">How speculative decoding helps</a><a href="#which-runtime-should-you-test">Which runtime should you test?</a><a href="#ranked-experiments-for-your-mac">Ranked experiments for your Mac</a><a href="#what-changes-after-fine-tuning">What changes after fine-tuning?</a><a href="#a-repeatable-measurement-protocol">A repeatable measurement protocol</a><a href="#instructions-for-another-agent">Instructions for another agent</a><a href="#choose-the-route-that-fits-the-requirement">Choose the route that fits the requirement</a><a href="#sources-and-limits">Sources and limits</a><a href="https://github.com/sandeshbagmare/low-memory-llm-guide/blob/main/QWEN4-SPEED.md">Markdown on GitHub</a></nav></details></aside>
+<main id="main">
+<h1 id="can-qwen4-reach-200-tokens-per-second">Can Qwen4 reach 200 tokens per second?</h1>
+<p class="lede"><strong>On some Macs, yes. On a base M-series Mac, the reviewed evidence does not establish it.</strong> Going from a reported 63 to 200 generated tokens/s requires <strong>3.17×</strong> throughput. Native multi-token prediction (MTP), a Qwen4-specific DFlash2 draft, and optimized kernels deserve testing—but none guarantees that jump on the same base chip.</p>
+<p class="stamp">Reviewed December 20, 2026 · <a href="https://sandeshbagmare.github.io/low-memory-llm-guide/">Field guide</a> · <a href="MACBOOK-M5-48GB.md">48 GB Mac setup</a> · <a href="https://github.com/sandeshbagmare/low-memory-llm-guide">Repository</a></p>
+<p>This assessment concerns <strong>Qwen4-35B-A3B</strong>, 4-bit local inference where specified, and <strong>one active generation stream</strong>. The exact chip generation, RAM, model artifact and runtime behind the reported 63 tokens/s are unknown. No benchmark in this article was run on that Mac. Public sources were reviewed, not independently reproduced.</p>
+<h2 id="start-with-the-evidence">Start with the evidence</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable comparison table"><table>
+<thead>
+<tr>
+<th>Source and evidence class</th>
+<th>Configuration</th>
+<th>Reported generation rate</th>
+<th>What it establishes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/jundot/omlx/issues/6215">Base M4 user report</a></td>
+<td>M4, 32 GB; oMLX 0.8.6rc1; <code>mlx-community/Qwen4-35B-A3B-4bit</code>; Python context; 128 output tokens</td>
+<td>Native MLX <strong>41.57</strong>, native + DFlash2 <strong>42.27</strong>, Splash + DFlash2 <strong>62.80 tok/s</strong></td>
+<td>Arithmetic means across matched 1K, 4K and nominal 8K prompt tests. Close to 63, not 200. Same named target/draft, different engines; repeats and raw results are not supplied for every configuration.</td>
+</tr>
+<tr>
+<td><a href="https://huggingface.co/blog/qwen4#llamacpp">HF/Qwen launch report</a></td>
+<td>Apple M5; Q4 GGUF; llama.cpp; three MTP draft tokens</td>
+<td><strong>22% faster</strong></td>
+<td>A reported relative uplift, without an absolute rate or full timing protocol. Applying it hypothetically to 63 gives <strong>76.9 tok/s</strong>, not a forecast.</td>
+</tr>
+<tr>
+<td><a href="https://github.com/soratronix/splash-qwen4-draft/tree/eafd9bb4e3a87d7395249c30376ad088c5232cd2">M5 Max personal benchmark</a></td>
+<td>M5 Max, 40 GPU cores, 128 GB; Splash 1.8.1; LM Studio-community 4-bit target + Inco DFlash2; low effort</td>
+<td>Medians: prose <strong>220</strong>, refactor <strong>243</strong>, code <strong>363 tok/s</strong></td>
+<td>Five runs per task, short prompts. These are three task medians, not a universal sustained range. The no-draft reference uses another engine, so the whole gain is not attributable to drafting alone.</td>
+</tr>
+<tr>
+<td><a href="https://omlx.ai/benchmarks/performance/6bgmhhol">M4 Max community upload</a></td>
+<td>M4 Max, 32 GPU cores, 36 GB; oMLX 0.8.7; oQ4e MTP</td>
+<td><strong>90.7 tok/s</strong> at 1K prompt, one stream; <strong>201.5 aggregate</strong> at batch 4</td>
+<td>An example of why a 200+ batch total is not 200 for one user. Context, mixed precision and concurrency matter.</td>
+</tr>
+<tr>
+<td><a href="https://huggingface.co/blog/qwen4#sglang-and-vllm">HF/Qwen GPU launch report</a></td>
+<td>One H200 141 GB; BF16; dedicated Qwen4 images; two MTP draft tokens</td>
+<td>Approximately <strong>330 vLLM / 260 SGLang tok/s</strong>, one request</td>
+<td>A reported GPU route above 200. These are upstream results, not Mac estimates or a full independently reproduced protocol.</td>
+</tr>
+<tr>
+<td><a href="https://vllm.ai/blog/2026-12-04-qwen4-35b-a3b">vLLM primary benchmark</a></td>
+<td>One B300; FP8; three MTP draft tokens; SPEED-Bench prompts; temperature 1, top-p .95, top-k 20</td>
+<td><strong>514 output tok/s per request</strong> at concurrency 1</td>
+<td>Above 200 in the published serving setup. At concurrency 4 it reports 336 per request; do not confuse per-request and combined rates.</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>The M5 Max result is not a base-chip result.</strong> Its raw records show the code-task median is about 363, while 414 is the maximum of five runs. Outputs differ in length and content. A separate same-target comparison in that source also finds runtime-dependent differences with the same DFlash2 draft. These are useful observations, not universal hardware purchasing guarantees.</p>
+<p>The base-M4 issue's 16K run lacks matched native baselines and is excluded from its three-context mean. Its acceptance logs are from an earlier test; do not attach that acceptance percentage to the newer speed table.</p>
+<h2 id="how-speculative-decoding-helps">How speculative decoding helps</h2>
+<p>Ordinary decoding advances one token at a time. Speculative decoding proposes several tokens cheaply and lets the target verify them together. It helps only when the accepted work outweighs draft, verification, cache and scheduling costs.</p>
+<ul>
+<li><strong>Native MTP:</strong> a trained head distributed with Qwen4. No second full language model is required, but the artifact and runtime must retain and support the head.</li>
+<li><strong>DFlash2:</strong> a separate, target-specific block drafter. The <a href="https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2">RadixArk checkpoint</a> and <a href="https://huggingface.co/incoai/Qwen4-35B-A3B-DFlash2">Inco derivative</a> are not arbitrary interchangeable small Qwen models. The runtime needs the correct hidden-state interface and draft implementation.</li>
+<li><strong>Small independent draft:</strong> supported generically in some engines, but matching a tokenizer is not proof of Qwen4 hybrid-cache, rollback or verification compatibility. Benchmark only a documented model pair.</li>
+<li><strong>Prompt lookup / n-gram drafting:</strong> can exploit repeated code or text without draft weights. <a href="https://github.com/ggml-org/llama.cpp/blob/master/docs/speculative.md">llama.cpp documents several implementations</a>; Qwen4 compatibility still needs a real test. The model's PLE/n-gram embedding table is a different mechanism, not speculative generation.</li>
+</ul>
+<p>With correct exact speculative verification, a weaker draft primarily hurts speed, not the target distribution. This depends on the implementation and sampling mode. Approximate acceptance, synthetic benchmarking modes and different quantizations are not equivalent guarantees. Identical greedy outputs on a small test are a useful check, not proof of all sampled-output behavior. <a href="https://github.com/incoai/splash/blob/1.8.1/docs/api.md#sampling">Splash 1.8.1 documents its rejection-sampling path</a>.</p>
+<p><strong>Do not multiply independent speedup claims.</strong> Native MTP, an external drafter, lower-bit kernels and runtime changes can overlap or replace one another. A high acceptance percentage is not itself a throughput result.</p>
+<h2 id="which-runtime-should-you-test">Which runtime should you test?</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable comparison table"><table>
+<thead>
+<tr>
+<th>Runtime or API route</th>
+<th>Useful role</th>
+<th>Compatibility check before use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/ggml-org/llama.cpp/blob/master/docs/speculative.md">llama.cpp</a> / GGUF</td>
+<td>Portable Metal baseline and native MTP</td>
+<td>Pin build and artifact; confirm actual MTP initialization and supported flags.</td>
+</tr>
+<tr>
+<td><a href="https://github.com/jundot/omlx">oMLX</a></td>
+<td>Mac serving, Qwen4-aware kernels and runtime-specific MTP/DFlash paths</td>
+<td>Check selected engine, checkpoint tensors, settings and startup logs. Automatic engine selection can change the experiment.</td>
+</tr>
+<tr>
+<td><a href="https://github.com/incoai/splash">Splash</a></td>
+<td>Specialized Apple kernels and DFlash2</td>
+<td>Verify exact target/draft pair and hardware support; pin version. The cited 1.8.1 setup cannot provide its own no-draft control.</td>
+</tr>
+<tr>
+<td><a href="https://github.com/ml-explore/mlx-lm/pull/2140">Upstream MLX-LM</a></td>
+<td>Python/MLX workflows</td>
+<td>On review, Qwen4 official-checkpoint support PR #2140 was open, draft and unmerged. Fork support is not released upstream support.</td>
+</tr>
+<tr>
+<td><a href="https://github.com/lawrencehui/qwen4-mlx">Specialized Qwen4 MLX kernels</a></td>
+<td>Experimental same-machine kernel A/B tests</td>
+<td>Distinguish the output-exact profile from the faster profile with changed floating-point reductions; check chip coverage.</td>
+</tr>
+<tr>
+<td>LM Studio, Ollama and other app/API wrappers</td>
+<td>Convenient local access</td>
+<td>The app name or OpenAI-compatible API does not establish model, quantization, engine version or speculation support. Inspect the actual backend.</td>
+</tr>
+<tr>
+<td><a href="https://recipes.vllm.ai/Qwen/Qwen4-35B-A3B">vLLM</a> / <a href="https://docs.sglang.io/cookbook/autoregressive/Qwen/Qwen4-35B-A3B">SGLang</a></td>
+<td>GPU serving with Qwen4-specific kernels/MTP</td>
+<td>Use the model-specific recipe and appropriate hardware. A Mac cannot inherit NVIDIA benchmark rates by exposing the same API.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="ranked-experiments-for-your-mac">Ranked experiments for your Mac</h2>
+<h3 id="1-establish-the-real-baseline">1. Establish the real baseline</h3>
+<p>Record the exact M-series chip, GPU cores, unified memory, cooling, macOS, power mode, target repository/revision, quantization, runtime/build, context and reasoning settings. Confirm whether the existing 63 tokens/s already uses MTP or DFlash2. If it does, you cannot count the same uplift again.</p>
+<h3 id="2-ab-native-mtp-if-your-artifact-contains-it">2. A/B native MTP if your artifact contains it</h3>
+<p>For a compatible local GGUF and current llama.cpp, an illustrative single-slot server command is:</p>
+<pre><code class="language-bash">llama-server -m /path/to/local-qwen4-q4.gguf \
+  --host 127.0.0.1 -ngl all -fa on -c 8192 -np 1 \
+  --spec-type draft-mtp --spec-draft-n-max 1
+</code></pre>
+<p>Use the first shard when your GGUF is split. Check <code>--help</code> and the <a href="https://github.com/ggml-org/llama.cpp/blob/master/docs/speculative.md">current documentation</a>; verify MTP loads in logs. Compare <code>--spec-type none</code> with depth 1 on identical inputs, then test depths 2/3 if supported and memory permits. More drafting can be slower. The launch article's +22% used depth 3; that is not a recommendation that depth 3 wins on every Mac.</p>
+<p>Some conversions omit the head, and <a href="https://github.com/ggml-org/llama.cpp/issues/34117">a compatibility issue reports older builds discarding it</a>. Loading the model or accepting a flag is insufficient evidence.</p>
+<h3 id="3-compare-a-supported-dflash2-engine-on-your-actual-tasks">3. Compare a supported DFlash2 engine on your actual tasks</h3>
+<p>Use existing local target files where possible. Test code, structured tool output/JSON and prose separately. Record draft revision, accepted tokens per cycle, draft depth and total decode time. Compare the same target and quantization across runtimes; where a no-draft control is unavailable, label the comparison as a whole-engine comparison.</p>
+<p>For the cited Splash recipe, see the <a href="https://github.com/soratronix/splash-qwen4-draft/tree/eafd9bb4e3a87d7395249c30376ad088c5232cd2">version-pinned setup</a>. Review software and model terms before installation. Do not copy a 128-GB Max configuration onto an unknown base Mac without checking memory and hardware requirements.</p>
+<h3 id="4-change-precision-only-with-a-quality-check">4. Change precision only with a quality check</h3>
+<p>Fewer weight bytes can improve memory-bound decode, but smaller files do not guarantee faster kernels. GGUF Q4_K_M, MLX affine 4-bit, oQ4e mixed precision, FP8 and NVFP4 are not interchangeable artifacts. Different always-active tensors may use different precisions. Re-run held-out quality tests after a quantization change.</p>
+<p>Offloading PLE/weights to host memory or SSD can make the model fit; it is not a guaranteed speed optimization. Record actual residency, memory pressure, swap and offload settings. Do not derive a hard impossibility theorem from active-parameter count and headline memory bandwidth: launch overhead, expert reuse and multi-token verification change that arithmetic.</p>
+<h3 id="5-optimize-response-time-without-mislabeling-decode">5. Optimize response time without mislabeling decode</h3>
+<p>Shorter prompts and prefix caching can reduce time to first token. Reduced reasoning can shorten the generated response. Neither automatically raises steady-state tokens/s. Keep reasoning settings fixed for throughput comparisons and count all generated reasoning tokens, not just the visible final answer.</p>
+<p>Batching is useful for multiple users. Report combined throughput, each stream's rate and latency separately. It cannot satisfy a 200-token/s single-user requirement merely by summing four streams.</p>
+<h2 id="what-changes-after-fine-tuning">What changes after fine-tuning?</h2>
+<p><strong>Training the same architecture is a behavior/quality change, not a promised speed upgrade.</strong> An adapter may help an agent finish in fewer tokens without changing tokens/s. Unmerged LoRA can add runtime work; merging can avoid adapter application overhead but creates a new artifact whose speed and quality must be measured.</p>
+<p>There are two distinct speculation hazards:</p>
+<ol>
+<li><strong>The export can lose MTP.</strong> <a href="https://docs.axolotl.ai/docs/models/qwen4.html">Axolotl's Qwen4 guide</a> explicitly says Transformers does not load/train MTP and merged checkpoints omit it. Verify the tensor inventory and runtime log rather than assuming a successful merge preserves the head.</li>
+<li><strong>The old drafter may match the adapted target less well.</strong> Keeping the head or separate DFlash2 weights preserves those weights, not their agreement with updated hidden states. Acceptance can go up or down. Retargeting a drafter is a separate training/validation task, not an automatic step or guaranteed net gain.</li>
+</ol>
+<p>Keep the original base immutable and adapters separate. Save exact base/tokenizer/trainer revisions, adapter targets, quantization and export metadata. Compare four variants on the <strong>same machine</strong>:</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable comparison table"><table>
+<thead>
+<tr>
+<th>Target</th>
+<th>Plain decode</th>
+<th>Supported speculation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Original base</td>
+<td>Baseline speed and quality</td>
+<td>Baseline acceptance and speed</td>
+</tr>
+<tr>
+<td>Adapted target</td>
+<td>Adapter overhead / merged speed</td>
+<td>Post-training acceptance and speed</td>
+</tr>
+</tbody>
+</table></div>
+<p>If merging or requantizing, add those exact artifacts as separate variants. Require fresh-process adapter reload and destination-runtime generation tests. PEFT <a href="https://huggingface.co/docs/peft/en/developer_guides/checkpoint">checkpoint</a> and <a href="https://huggingface.co/docs/peft/en/developer_guides/lora">merge guidance</a> explain why an adapter is not a standalone model. No result here establishes that ordinary fine-tuning makes 63 become 200 tokens/s.</p>
+<h2 id="a-repeatable-measurement-protocol">A repeatable measurement protocol</h2>
+<ul>
+<li><strong>One active request</strong>, one model in use, fixed sampling/reasoning and no competing GPU workload.</li>
+<li>Use exact tokenizer-counted prompts around <strong>512, 4K and 16K tokens</strong>, where memory allows. Include real code/tool tasks and prose. Retain actual counts, not requested nominal lengths.</li>
+<li>Generate <strong>at least 256 tokens</strong> when the task permits. Record early stops and all actual lengths; never silently remove slow or short cases.</li>
+<li>Warm up once; retain <strong>at least five trials</strong> per configuration. Alternate run order and report every sample, median and range.</li>
+<li>Separate model loading, <strong>prefill tokens/s</strong>, <strong>time to first token</strong>, <strong>decode tokens/s</strong>, and total response time. Count reasoning as output.</li>
+<li>For client timing, use token counts and a monotonic clock. Decode rate after the first token is <code>(generated_tokens - 1) / (last_token_time - first_token_time)</code>; streamed chunks may contain several tokens, so distinguish client delivery rate from engine timing.</li>
+<li>Record memory pressure, peak memory, swap change, thermal/power state, cache state, draft acceptance and accepted length. Include an approximately <strong>10-minute active-generation soak</strong>, not only cool-start bursts.</li>
+<li>Pin model/tokenizer/draft revisions and runtime commits. Store sanitized prompts or local hashes, flags, raw timings and correctness outcomes. Do not upload private evaluation fixtures or credentials.</li>
+</ul>
+<p><code>llama-bench</code> is useful for plain controlled model timing, but do not assume it exercises the server's speculation path. <a href="https://github.com/ggml-org/llama.cpp/tree/master/tools/server/bench/speed-bench">llama.cpp SPEED-Bench</a> measures the running server. Pair microbenchmarks with real requests and quality checks.</p>
+<h2 id="instructions-for-another-agent">Instructions for another agent</h2>
+<blockquote>
+<p>Assess Qwen4-35B-A3B on this machine. First inventory hardware, model/draft/tokenizer revisions, quantization and runtime settings without changing them. Determine whether the existing rate already uses speculation. Keep prompts/results local. Do not install, download large artifacts, trust remote code, upload data, provision paid compute or change power settings without authorization. Benchmark batch/concurrency 1 using the protocol above. Compare plain decoding with the pinned runtime's supported native MTP and, only if compatible, DFlash2. Preserve every run and correctness result. If this is a fine-tuned target, verify adapter/base matching, export tensor inventory and reload, then run the four-way base/adapted × plain/speculative comparison. Label unsupported cases and stop rather than inventing compatibility. Never report prefill, an aggregate batch total or a short peak as sustained single-stream decode.</p>
+</blockquote>
+<h2 id="choose-the-route-that-fits-the-requirement">Choose the route that fits the requirement</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable comparison table"><table>
+<thead>
+<tr>
+<th>Requirement</th>
+<th>Practical choice</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Keep the current base Mac and Qwen4</td>
+<td>Measure first; test supported MTP/DFlash2 and exact quantization. The base-M4 report is evidence for roughly 63 in one setup, not a ceiling or a 200 promise.</td>
+</tr>
+<tr>
+<td>Require 200 on one local Apple stream</td>
+<td>Max-class hardware plus specialized speculation has qualifying public reports. Reproduce your workload before purchasing; short-task medians do not establish long-run performance.</td>
+</tr>
+<tr>
+<td>Require 200 on one stream regardless of location</td>
+<td>Published H200/B300 Qwen4 serving results qualify. Get a current cost quote, approve data handling and benchmark before committing to a service.</td>
+</tr>
+<tr>
+<td>Require 200 total across users</td>
+<td>Benchmark concurrency and queueing separately; include per-user decode and TTFT.</td>
+</tr>
+<tr>
+<td>Keep hardware fixed but improve task completion</td>
+<td>Consider fewer reasoning/tool tokens, prompt reuse or a smaller model—with separate quality evaluation. A smaller model is a changed capability requirement, not a free acceleration of Qwen4.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="sources-and-limits">Sources and limits</h2>
+<p>Primary model references: <a href="https://huggingface.co/Qwen/Qwen4-35B-A3B">model card</a>, <a href="https://huggingface.co/Qwen/Qwen4-35B-A3B/blob/main/README-tokenizer.md">tokenizer notes</a>, <a href="https://huggingface.co/blog/qwen4">HF launch article</a>, and <a href="https://github.com/QwenLM/Qwen4">Qwen repository</a>. Runtime and benchmark sources are linked alongside their claims. The <a href="https://github.com/soratronix/splash-qwen4-draft/blob/eafd9bb4e3a87d7395249c30376ad088c5232cd2/speed-results-2026-12-14.txt">M5 Max raw speed records</a> support the task medians; the pinned repository documents their limitations.</p>
+<p>This is a source review as of December 20, 2026, not an exhaustive benchmark lab. Provider/maintainer results, community uploads, personal measurements and calculated illustrations are distinct evidence classes. Recheck evolving support and terms. The exact base Mac, artifact and measurement behind 63 tokens/s are still needed for a personalized estimate.</p>
+<footer class="footer"><a href="https://github.com/sandeshbagmare/low-memory-llm-guide/blob/main/QWEN4-SPEED.md">Read the Markdown source</a> · <a href="index.html">Inference field guide</a> · <a href="catalog.html">Project catalog</a></footer>
+</main></div></body></html>

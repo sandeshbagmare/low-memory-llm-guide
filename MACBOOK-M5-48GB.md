@@ -4,7 +4,7 @@
 
 Reviewed December 13, 2026 · [Read on the web](https://sandeshbagmare.github.io/low-memory-llm-guide/macbook-m5-48gb.html) · [Repository](https://github.com/sandeshbagmare/low-memory-llm-guide) · [Inference fundamentals](https://sandeshbagmare.github.io/low-memory-llm-guide/)
 
-Use [the agent instructions](#instructions-for-an-agent) for a repeatable terminal setup, [oMLX](#run-in-omlx) for a graphical interface, or [the comparison](#which-model-should-i-run) to choose a model. If you mean **Qwen3.5-35B-A3B** specifically, use `--model 3.5` throughout. The newer Qwen4 needs its own setup.
+Use [the agent instructions](#instructions-for-an-agent) for a repeatable terminal setup, [oMLX](#run-in-omlx) for a graphical interface, or [the comparison](#which-model-should-i-run) to choose a model. If you mean **Qwen3.5-35B-A3B** specifically, use `--model 3.5` throughout. The newer Qwen4 needs its own setup; see the [Qwen4 speed assessment](qwen4-speed.html) for MTP, DFlash2 and the 200 tokens/s target.
 
 ## Instructions for an agent
 

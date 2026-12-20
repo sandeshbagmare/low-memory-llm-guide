@@ -3,6 +3,7 @@
 > Source-linked technical field guide to model inference, training and serving on constrained memory. US English. Updated December 13, 2026.
 
 ## Core pages
+- [Qwen4 speed assessment](https://sandeshbagmare.github.io/low-memory-llm-guide/qwen4-speed.html) and [agent-readable Markdown](https://sandeshbagmare.github.io/low-memory-llm-guide/QWEN4-SPEED.md): base-Mac versus M5 Max evidence, MTP, DFlash2, 200 tokens/s GPU routes and post-fine-tuning checks.
 - [Field guide](https://sandeshbagmare.github.io/low-memory-llm-guide/): inference pipeline, memory calculator, model fit, quantization, KV cache, speculative decoding, runtime comparisons, Android setup, fine-tuning and benchmark interpretation.
 - [48 GB MacBook Pro guide](https://sandeshbagmare.github.io/low-memory-llm-guide/macbook-m5-48gb.html) and [agent instructions in Markdown](https://sandeshbagmare.github.io/low-memory-llm-guide/MACBOOK-M5-48GB.md) cover Qwen 35B setup, M5 Pro and M5 Max timing evidence, local testing, model quality and multi-token prediction.
 - [Static project catalog](https://sandeshbagmare.github.io/low-memory-llm-guide/catalog.html): 29 source-linked profiles with setup snippets, hardware, memory, speed evidence, mechanisms and limitations. Catalog content is rendered in HTML and does not require JavaScript.
